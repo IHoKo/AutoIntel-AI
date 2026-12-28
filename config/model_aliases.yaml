@@ -1,0 +1,4 @@
+# NHTSA model spellings that mean the same vehicle: make -> {raw name: canonical name}.
+# A leading "redundant " is removed by the loader before this lookup.
+FORD:
+  F53: F-53

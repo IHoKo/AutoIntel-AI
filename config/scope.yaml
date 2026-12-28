@@ -1,0 +1,5 @@
+# Vehicles covered by the project. Makes use NHTSA's upper-case spelling.
+makes: [FORD, TOYOTA, CHEVROLET]
+model_years:
+  first: 2021
+  last: 2025
