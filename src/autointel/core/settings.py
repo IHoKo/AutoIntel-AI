@@ -1,7 +1,7 @@
 """Environment settings and the project scope file."""
 
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     data_dir: Path = Path("data")
     config_dir: Path = Path("config")
+    evaluation_dir: Path = Path("evaluation")
+    prompt_dir: Path = Path("prompts")
 
 
 class ModelYears(BaseModel):
@@ -65,6 +67,19 @@ def load_document_config(path: Path) -> DocumentConfig:
     return DocumentConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
+class HybridConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    vehicle_filter: bool
+    keywords: bool
+    prefer_newer: bool
+    prefer_official: bool
+    official_weight: float = Field(ge=1)
+    candidates: int = Field(gt=0, le=500)
+    rank_constant: int = Field(gt=0)
+    max_per_source: int = Field(gt=0)
+
+
 class RetrievalConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -72,6 +87,7 @@ class RetrievalConfig(BaseModel):
     overlap_tokens: int = Field(ge=0)
     embedding_model: str
     embedding_price_per_million_tokens: float = Field(ge=0)
+    hybrid: HybridConfig
 
     @model_validator(mode="after")
     def check_overlap(self) -> Self:
@@ -86,3 +102,20 @@ class RetrievalConfig(BaseModel):
 
 def load_retrieval_config(path: Path) -> RetrievalConfig:
     return RetrievalConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+class AnsweringConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    passages: int = Field(gt=0, le=50)
+    baseline_passages: int = Field(gt=0, le=50)
+    prompt: str = Field(pattern=r"^[a-z0-9_]+$")
+    model: str
+    reasoning_effort: Literal["none", "low", "medium", "high"]
+    max_output_tokens: int = Field(gt=0)
+    input_price: float = Field(ge=0)
+    output_price: float = Field(ge=0)
+
+
+def load_answering_config(path: Path) -> AnsweringConfig:
+    return AnsweringConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

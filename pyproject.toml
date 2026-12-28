@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "alembic>=1.20.1",
+    "bm25s>=0.3.18",
     "httpx>=0.29.0",
     "onnxruntime>=1.32.0",
     "openai>=3.76.1",
@@ -16,6 +17,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pypdfium2>=5.16.1",
+    "pystemmer>=3.2.1",
     "pyyaml>=6.0.5",
     "rapidocr>=3.10.1",
     "sqlalchemy>=2.1.10",
@@ -42,7 +44,7 @@ files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["pypdfium2.*", "rapidocr.*"]
+module = ["pypdfium2.*", "rapidocr.*", "Stemmer.*", "bm25s.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

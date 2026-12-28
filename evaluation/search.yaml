@@ -1,0 +1,62 @@
+# Questions with known answers, for measuring search only.
+# Records were sampled at random, then questions were written from them before the improved
+# search existed. `relevant` lists NHTSA IDs, campaign numbers or action numbers that answer the
+# question. Other records may also help, so a miss is not always a bad result.
+# Settings are chosen on `dev`. `test` is only for the final comparison.
+# Questions marked `known: true` were already seen to fail, so they are kept in `dev`.
+
+# Recalls
+- {split: dev, known: true, kind: recall, relevant: [25V274000], question: "What is the recall for the Silverado 6.2L engine failure?"}
+- {split: dev, known: true, kind: recall, relevant: [22V255000, 23V675000], question: "What is the remedy for the Ford Explorer rear axle bolt recall?"}
+- {split: dev, kind: recall, relevant: [26V238000], question: "Is there a recall for wires behind the sun visor on a 2024 Ford Ranger?"}
+- {split: test, kind: recall, relevant: [26V157000], question: "Can the glass sunroof fly off a 2025 Ford Maverick?"}
+- {split: dev, kind: recall, relevant: [24V267000, 24V590000, 25V127000, 25V158000], question: "My 2022 Maverick dies because it doesn't notice the 12 volt battery is low. Is that recalled?"}
+- {split: test, kind: recall, relevant: [22V594000], question: "2022 Ford Maverick side curtain airbag problem"}
+- {split: dev, kind: recall, relevant: [24V381000, 25V767000, 26V320000], question: "Will Toyota replace the engine in my 2022 Tundra because of leftover debris?"}
+- {split: test, kind: recall, relevant: [23V122000], question: "Why would the heater and defroster stop working on a 2023 Transit with an accessory kit?"}
+- {split: dev, kind: recall, relevant: [22V210000], question: "Chevy Traverse 2021 roof airbags might not deploy because of the wrong connector"}
+- {split: test, kind: recall, relevant: [24V925000, 25V639000, 25V878000], question: "Equinox EV is too quiet for pedestrians at low speed"}
+- {split: dev, kind: recall, relevant: [26V127000], question: "Damaged tire sidewalls on a 2025 Chevrolet Express"}
+- {split: test, kind: recall, relevant: [23V042000], question: "Is the 2023 Chevy Blazer recalled for an axle shaft that can come loose?"}
+- {split: dev, kind: recall, relevant: [25V239000], question: "Does a software fault make the 2025 Explorer stall while driving?"}
+- {split: test, kind: recall, relevant: [21V210000], question: "Middle seat belt buckle in the second row of my 2021 Tahoe is stuck under the trim"}
+- {split: dev, kind: recall, relevant: [21V711000], question: "Mustang Mach-E windshield coming loose"}
+- {split: test, kind: recall, relevant: [25V015000], question: "Loose seat belt bolt in the back of the Silverado EV"}
+- {split: dev, kind: recall, relevant: [25V339000], question: "Warning lights not showing on the dash of a 2023 Ford Transit after the recall repair"}
+- {split: test, kind: recall, relevant: [22V484000, 23V380000, 25V345000], question: "Ford Escape hybrid engine fire risk when the engine fails and oil leaks"}
+
+# Manufacturer communications
+- {split: dev, known: true, kind: communication, relevant: ["11001646"], question: "How does Ford fix a flickering SYNC 3 screen?"}
+- {split: test, kind: communication, relevant: ["11005094"], question: "When will Toyota send owners their second key?"}
+- {split: dev, kind: communication, relevant: ["11014352"], question: "Wiper arms hitting each other on the Equinox EV"}
+- {split: test, kind: communication, relevant: ["11031161"], question: "Sequoia parking assist computer reprogramming campaign"}
+- {split: dev, kind: communication, relevant: ["10236682", "10230969"], question: "F-150 Lightning says active air dam system fault"}
+- {split: test, kind: communication, relevant: ["10251934"], question: "How important is crankshaft pulley bolt torque on a Ford Bronco?"}
+- {split: dev, kind: communication, relevant: ["10217692"], question: "Driver seat belt retractor replacement on a 2022 Equinox"}
+- {split: test, kind: communication, relevant: ["10211707"], question: "Escape hybrid idles rough and smells like sulfur after a cold start"}
+- {split: dev, kind: communication, relevant: ["10216961", "10237971", "10186623", "10194412", "10194388"], question: "Check engine light P0457 on a Ford E-350, could it be the gas cap?"}
+- {split: test, kind: communication, relevant: ["10214830"], question: "Front seat belts won't retract in a Ford Transit van with a partition installed"}
+- {split: dev, kind: communication, relevant: ["11020657"], question: "Finding an air conditioning refrigerant leak on a 2023 4Runner with dye"}
+- {split: test, kind: communication, relevant: ["11010063"], question: "Corolla Cross engine does not restart at stops when the wipers are on"}
+- {split: dev, kind: communication, relevant: ["10236171"], question: "Chevy Camaro adaptive cruise and lane keep assist stopped working, bad windshield camera"}
+- {split: test, kind: communication, relevant: ["10233598", "10232492"], question: "2023 F-150 Lightning remote start and FordPass app not working U0146"}
+- {split: dev, kind: communication, relevant: ["11039127", "11024774"], question: "2025 Chevrolet Equinox no reverse with code P07E5"}
+- {split: test, kind: communication, relevant: ["10207123", "10207117", "10204037"], question: "Maverick radio won't change stations"}
+- {split: dev, kind: communication, relevant: ["11007140"], question: "Super Duty battery drains while parked, is there a gateway update?"}
+- {split: test, kind: communication, relevant: ["10198604", "10198648"], question: "2021 F-250 6.7 diesel won't crank and fuse F48 is blown"}
+- {split: dev, kind: communication, relevant: ["10249422", "10245175"], question: "Ford Bronco stuck in neutral tow mode"}
+
+# Investigations
+- {split: test, kind: investigation, relevant: [PE24014], question: "Is NHTSA investigating diesel fuel filter leaks on the F-250 Super Duty?"}
+- {split: dev, kind: investigation, relevant: [EA23002], question: "Investigation into sudden engine failure on the 2.7L EcoBoost Bronco"}
+- {split: test, kind: investigation, relevant: [DP26007], question: "Petition about the 2024 Maverick hybrid losing its brakes"}
+- {split: dev, kind: investigation, relevant: [RQ24014], question: "Did NHTSA check whether the Bronco Sport 12 volt battery recall worked?"}
+- {split: test, kind: investigation, relevant: [PE24012], question: "Fatal crashes with Ford BlueCruise hands-free driving"}
+
+# Owner experiences: any complaint about this vehicle that mentions the problem counts.
+- {split: dev, kind: complaint, model: RAV4, year: 2021, mentions: "(fuel|gas) (tank|pump|leak)|fuel smell", question: "What do owners of the 2021 RAV4 say about fuel problems?"}
+- {split: test, kind: complaint, model: TRAVERSE, year: 2024, mentions: "transmission", question: "What transmission problems have 2024 Traverse owners reported?"}
+- {split: dev, kind: complaint, model: TACOMA, year: 2024, mentions: "transmission", question: "Owner experiences with the 2024 Tacoma transmission"}
+- {split: test, kind: complaint, model: HIGHLANDER, year: 2021, mentions: "windshield", question: "Are drivers complaining about cracked windshields on the 2021 Highlander?"}
+- {split: dev, kind: complaint, model: COLORADO, year: 2023, mentions: "screen|infotainment", question: "2023 Colorado owners reporting a blank screen"}
+- {split: test, kind: complaint, model: BRONCO, year: 2021, mentions: "roof|hard ?top", question: "What have 2021 Bronco owners said about the roof?"}

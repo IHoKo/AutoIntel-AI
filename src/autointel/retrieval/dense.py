@@ -1,6 +1,6 @@
 """Embed passages and find the ones closest to a question."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
 from typing import NamedTuple
@@ -83,20 +83,38 @@ def embed_pending(
     return done
 
 
-def search(
-    conn: Connection, embedder: Embedder, question: str, strategy: str, limit: int
+def nearest(
+    conn: Connection,
+    vector: list[float],
+    model: str,
+    strategy: str,
+    limit: int,
+    allowed: Collection[int] | None = None,
 ) -> list[Hit]:
-    """Baseline retrieval: compare the question with every passage, exactly."""
-    vector = _literal(embedder.embed([question])[0])
+    """Compare a vector with every allowed passage, exactly."""
+    only = "" if allowed is None else "AND passage_id = ANY(%(allowed)s)"
     rows = conn.execute(
-        """
+        f"""
         SELECT passage_id, source_type, source_key, page_number, text,
             1 - (embedding <=> %(vector)s::vector) AS similarity
         FROM passage JOIN embedding USING (content_hash)
-        WHERE model = %(model)s AND strategy = %(strategy)s
+        WHERE model = %(model)s AND strategy = %(strategy)s {only}
         ORDER BY embedding <=> %(vector)s::vector, passage_id
         LIMIT %(limit)s
         """,
-        {"vector": vector, "model": embedder.model, "strategy": strategy, "limit": limit},
+        {
+            "vector": _literal(vector),
+            "model": model,
+            "strategy": strategy,
+            "limit": limit,
+            "allowed": list(allowed or ()),
+        },
     )
     return [Hit(*row) for row in rows]
+
+
+def search(
+    conn: Connection, embedder: Embedder, question: str, strategy: str, limit: int
+) -> list[Hit]:
+    """Baseline retrieval: the closest passages, with no filter or preference."""
+    return nearest(conn, embedder.embed([question])[0], embedder.model, strategy, limit)

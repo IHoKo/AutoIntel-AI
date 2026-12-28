@@ -7,8 +7,11 @@ from typing import Annotated
 import httpx
 import typer
 
+from autointel.answering.baseline import Answer, AnswerError, answer
 from autointel.core.settings import (
+    RetrievalConfig,
     Settings,
+    load_answering_config,
     load_document_config,
     load_retrieval_config,
     load_scope,
@@ -16,14 +19,19 @@ from autointel.core.settings import (
 from autointel.documents.fetch import fetch_documents
 from autointel.documents.parse import parse_documents
 from autointel.documents.revisions import update_superseded
+from autointel.evaluation.search import load_questions, rank_all, summarise
 from autointel.ingestion import loader
 from autointel.ingestion.normalise import load_component_systems, load_model_aliases
 from autointel.ingestion.sources import SOURCES
-from autointel.llm.embeddings import OpenAIEmbedder
-from autointel.retrieval.dense import embed_pending, find_pending
+from autointel.llm.embeddings import Embedder, OpenAIEmbedder
+from autointel.llm.writer import OpenAIWriter
+from autointel.retrieval import keywords
+from autointel.retrieval.dense import Hit, embed_pending, find_pending
 from autointel.retrieval.dense import search as dense_search
+from autointel.retrieval.hybrid import HybridSearch
 from autointel.retrieval.passages import update_passages
-from autointel.storage.db import connect
+from autointel.retrieval.vehicles import Vehicle, load_vehicle_words
+from autointel.storage.db import Connection, connect
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -116,6 +124,9 @@ def index() -> None:
         passages = update_passages(conn, config)
         conn.commit()
         typer.echo("passages: " + ", ".join(f"{k} {v:,}" for k, v in passages.items()))
+        if passages["total"]:
+            keywords.build(conn, config.strategy, settings.data_dir / "index")
+            typer.echo("keyword index: built")
 
         pending = find_pending(conn, config.embedding_model, config.strategy)
         tokens = sum(item.tokens for item in pending)
@@ -128,16 +139,160 @@ def index() -> None:
         embed_pending(conn, embedder, pending, lambda n: typer.echo(f"embedded {n:,}"))
 
 
+Baseline = Annotated[
+    bool, typer.Option("--baseline", help="Use the simple search kept for comparison.")
+]
+
+
+def open_hybrid(
+    settings: Settings, conn: Connection, embedder: Embedder, config: RetrievalConfig
+) -> HybridSearch:
+    words = load_vehicle_words(settings.config_dir / "vehicle_words.yaml")
+    return HybridSearch(conn, embedder, config, words, settings.data_dir / "index")
+
+
+def describe_vehicles(vehicles: list[Vehicle]) -> str:
+    if not vehicles:
+        return "all (no vehicle recognised in the question)"
+    names = sorted({f"{v.make} {v.model}" for v in vehicles})
+    years = sorted({v.model_year for v in vehicles})
+    listed = ", ".join(names[:4]) + (f" and {len(names) - 4} more" if len(names) > 4 else "")
+    return f"{listed}, {years[0]}" + (f"-{years[-1]}" if len(years) > 1 else "")
+
+
+def find_hits(
+    settings: Settings, conn: Connection, embedder: Embedder, question: str, limit: int,
+    baseline: bool,
+) -> list[Hit]:  # fmt: skip
+    config = load_retrieval_config(settings.config_dir / "retrieval.yaml")
+    if baseline:
+        return dense_search(conn, embedder, question, config.strategy, limit)
+    hybrid = open_hybrid(settings, conn, embedder, config)
+    typer.echo(f"Vehicles searched: {describe_vehicles(hybrid.vehicles(question))}\n")
+    return hybrid.search(question, limit)
+
+
 @app.command()
-def search(question: str, limit: Annotated[int, typer.Option(min=1, max=50)] = 5) -> None:
-    """Show the passages closest to a question."""
+def search(
+    question: str,
+    limit: Annotated[int, typer.Option(min=1, max=50)] = 5,
+    baseline: Baseline = False,
+) -> None:
+    """Show the passages that best match a question."""
     settings = Settings()
     config = load_retrieval_config(settings.config_dir / "retrieval.yaml")
     embedder = make_embedder(settings, config.embedding_model)
     if embedder is None:
         raise typer.BadParameter("OPENAI_API_KEY is missing from .env")
     with connect(settings) as conn:
-        for hit in dense_search(conn, embedder, question, config.strategy, limit):
+        for hit in find_hits(settings, conn, embedder, question, limit, baseline):
             page = f" page {hit.page_number}" if hit.page_number else ""
             typer.echo(f"{hit.similarity:.3f} {hit.source_type} {hit.source_key}{page}")
             typer.echo(f"  {' '.join(hit.text.split())[:300]}\n")
+
+
+@app.command()
+def evaluate_search(
+    split: Annotated[str, typer.Option(help="dev for tuning, test for a final score.")] = "dev",
+) -> None:
+    """Compare the baseline and improved search on questions with known answers."""
+    settings = Settings()
+    config = load_retrieval_config(settings.config_dir / "retrieval.yaml")
+    questions = [
+        q for q in load_questions(settings.evaluation_dir / "search.yaml") if q.split == split
+    ]
+    if not questions:
+        raise typer.BadParameter("use dev or test", param_hint="--split")
+    embedder = make_embedder(settings, config.embedding_model)
+    if embedder is None:
+        raise typer.BadParameter("OPENAI_API_KEY is missing from .env")
+    with connect(settings) as conn:
+        hybrid = open_hybrid(settings, conn, embedder, config)
+        ranks = {
+            "baseline": rank_all(
+                conn, questions, lambda q: dense_search(conn, embedder, q, config.strategy, 10)
+            ),
+            "improved": rank_all(conn, questions, lambda q: hybrid.search(q, 10)),
+        }
+    for name, found in ranks.items():
+        groups = [("all", found)]
+        for kind in sorted({q.kind for q in questions}):
+            chosen = [r for r, q in zip(found, questions, strict=True) if q.kind == kind]
+            groups.append((kind, chosen))
+        for label, values in groups:
+            score = summarise(values)
+            typer.echo(
+                f"{name:9} {label:14} {score.questions:3} questions,"
+                f" top 5 {score.found_in_5:4.0%}, top 10 {score.found_in_10:4.0%},"
+                f" mean reciprocal rank {score.reciprocal_rank:.2f}"
+            )
+    typer.echo("\nPosition of the first correct source (- means not in the top 10)")
+    for question, old, new in zip(questions, *ranks.values(), strict=True):
+        typer.echo(f"{old or '-':>3} -> {new or '-':<3} {question.question}")
+
+
+def show(result: Answer) -> None:
+    if result.claims:
+        for claim in result.claims:
+            marks = "".join(f"[{n}]" for n in dict.fromkeys(q.passage for q in claim.quotes))
+            cited = {result.passages[q.passage - 1][0].source_type for q in claim.quotes}
+            note = " (owner reports only, not verified)" if cited == {"complaint"} else ""
+            typer.echo(f"- {claim.text} {marks}{note}")
+        if result.missing:
+            typer.echo(f"\nNot covered: {result.missing}")
+        typer.echo("\nSources")
+    else:
+        typer.echo("The evidence found does not answer this question.")
+        if result.missing:
+            typer.echo(f"Missing: {result.missing}")
+        typer.echo("\nPassages searched")
+    quotes: dict[int, dict[str, None]] = {}
+    for claim in result.claims:
+        for quote in claim.quotes:
+            quotes.setdefault(quote.passage, {})[quote.text] = None
+    for number, (hit, source) in enumerate(result.passages, start=1):
+        if result.claims and number not in quotes:
+            continue
+        page = f", page {hit.page_number}" if hit.page_number else ""
+        typer.echo(f"[{number}] {source.title}, {source.date or 'no date'}{page}")
+        typer.echo(f"    {source.vehicles}")
+        if source.replaced_by:
+            typer.echo(f"    Older version, replaced by {source.replaced_by}")
+        for text in quotes.get(number, {}):
+            typer.echo(f'    "{text}"')
+        if source.url:
+            typer.echo(f"    {source.url}")
+    if result.rejected_quotes:
+        typer.echo(
+            f"\nRemoved {result.rejected_quotes} quotes that were not in their source,"
+            f" and {result.rejected_claims} claims left without support."
+        )
+    typer.echo(f"\n{result.model}, about ${result.cost_usd:.5f}")
+
+
+@app.command()
+def ask(question: str, baseline: Baseline = False) -> None:
+    """Answer a question with checked quotes, or say that the evidence is missing."""
+    settings = Settings()
+    retrieval = load_retrieval_config(settings.config_dir / "retrieval.yaml")
+    config = load_answering_config(settings.config_dir / "answering.yaml")
+    instructions = (settings.prompt_dir / f"{config.prompt}.md").read_text(encoding="utf-8")
+    embedder = make_embedder(settings, retrieval.embedding_model)
+    if embedder is None or settings.openai_api_key is None:
+        raise typer.BadParameter("OPENAI_API_KEY is missing from .env")
+    if not question.strip():
+        raise typer.BadParameter("the question is empty")
+    writer = OpenAIWriter(
+        settings.openai_api_key.get_secret_value(),
+        config.model,
+        config.reasoning_effort,
+        config.max_output_tokens,
+    )
+    with connect(settings) as conn:
+        limit = config.baseline_passages if baseline else config.passages
+        hits = find_hits(settings, conn, embedder, question, limit, baseline)
+        try:
+            show(answer(conn, writer, question, hits, config, instructions))
+        except AnswerError as error:
+            typer.echo(f"No answer: {error}", err=True)
+            raise typer.Exit(1) from error
