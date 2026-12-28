@@ -1,18 +1,26 @@
 """Command-line entry point."""
 
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from autointel.core.settings import Settings, load_scope
-from autointel.ingestion import complaints
-from autointel.ingestion.normalise import load_model_aliases
+from autointel.ingestion import loader
+from autointel.ingestion.normalise import load_component_systems, load_model_aliases
+from autointel.ingestion.sources import SOURCES
 from autointel.storage.db import connect
 
 app = typer.Typer(no_args_is_help=True)
-ingest_app = typer.Typer(no_args_is_help=True, help="Load NHTSA files into the database.")
-app.add_typer(ingest_app, name="ingest")
+
+
+class SourceName(StrEnum):
+    all = "all"
+    complaints = "complaints"
+    recalls = "recalls"
+    investigations = "investigations"
+    communications = "communications"
 
 
 @app.callback()
@@ -36,22 +44,30 @@ def latest_snapshot(raw_dir: Path) -> Path:
     return snapshots[-1]
 
 
-@ingest_app.command("complaints")
-def ingest_complaints(
+@app.command()
+def ingest(
+    source: Annotated[
+        SourceName, typer.Argument(help="Which NHTSA source to load.")
+    ] = SourceName.all,
     snapshot: Annotated[
         Path | None, typer.Option(help="Dated raw folder. Defaults to the newest.")
     ] = None,
 ) -> None:
-    """Load consumer complaints. Running it again changes nothing."""
+    """Load NHTSA files into the database. Running it again changes nothing."""
     settings = Settings()
     folder = snapshot or latest_snapshot(settings.data_dir / "raw")
-    current_scope = load_scope(settings.config_dir / "scope.yaml")
-    aliases = load_model_aliases(settings.config_dir / "model_aliases.yaml")
+    rules = loader.Rules(
+        scope=load_scope(settings.config_dir / "scope.yaml"),
+        aliases=load_model_aliases(settings.config_dir / "model_aliases.yaml"),
+        systems=load_component_systems(settings.config_dir / "component_systems.yaml"),
+    )
+    chosen = list(SOURCES.values()) if source is SourceName.all else [SOURCES[source.value]]
     with connect(settings) as conn:
-        try:
-            stats = complaints.ingest(conn, folder, current_scope, aliases)
-        except complaints.IngestionError as error:
-            typer.echo(f"Stopped, previous data kept: {error}", err=True)
-            raise typer.Exit(1) from error
-    for name, value in stats.items():
-        typer.echo(f"{name.replace('_', ' ')}: {value:,}")
+        for item in chosen:
+            try:
+                stats = loader.ingest(conn, item, folder, rules)
+            except loader.IngestionError as error:
+                typer.echo(f"{item.name}: stopped, previous data kept: {error}", err=True)
+                raise typer.Exit(1) from error
+            details = ", ".join(f"{k.replace('_', ' ')} {v:,}" for k, v in stats.items())
+            typer.echo(f"{item.name}: {details}")

@@ -1,6 +1,6 @@
 # AutoIntel-AI
 
-Evidence-backed vehicle reliability intelligence from public NHTSA data. Early development: see [plan.md](plan.md) and the [data check](docs/data-check.md).
+Evidence-backed vehicle reliability intelligence from public NHTSA data. Early development: see the [data check](docs/data-check.md).
 
 ## Setup
 
@@ -18,7 +18,8 @@ uv run alembic upgrade head
 With NHTSA files in a dated folder such as `data/raw/2026-12-27`:
 
 ```sh
-uv run autointel ingest complaints
+uv run autointel ingest              # all four sources
+uv run autointel ingest complaints   # or just one
 ```
 
 ## Checks

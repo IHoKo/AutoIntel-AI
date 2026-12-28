@@ -1,9 +1,11 @@
 from datetime import date
+from pathlib import Path
 
 import pytest
 
 from autointel.ingestion.normalise import (
     canonical_model,
+    load_component_systems,
     mask_personal_data,
     parse_date,
     split_component,
@@ -47,3 +49,10 @@ def test_split_component() -> None:
         "BODY:DOOR",
     )
     assert split_component("ENGINE") == ("ENGINE", "ENGINE", None)
+
+
+def test_component_systems_file_has_no_chains() -> None:
+    path = Path(__file__).parents[2] / "config" / "component_systems.yaml"
+    systems = load_component_systems(path)
+    assert systems["SERVICE BRAKES, HYDRAULIC"] == "SERVICE BRAKES"
+    assert not systems.keys() & set(systems.values())
