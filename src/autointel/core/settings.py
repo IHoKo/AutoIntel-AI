@@ -47,3 +47,19 @@ class Scope(BaseModel):
 
 def load_scope(path: Path) -> Scope:
     return Scope.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+class DocumentConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target: int = Field(gt=0)
+    min_model_complaints: int = Field(ge=0)
+    seed: int
+    requests_per_second: float = Field(gt=0, le=10)
+    workers: int = Field(gt=0, le=8)
+    max_megabytes: int = Field(gt=0)
+    max_pages: int = Field(gt=0)
+
+
+def load_document_config(path: Path) -> DocumentConfig:
+    return DocumentConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

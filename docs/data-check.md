@@ -70,8 +70,17 @@ Random sample of 60 communications: 10 per make from each file, seed 42.
 | Topic | Change |
 |---|---|
 | Corpus | PDF route confirmed. All 12,000 would be about 80,000 pages and 6.5 GB |
-| Parsing | Direct text extraction for the bulk; Docling for structure on a subset |
+| Parsing | Direct text extraction for the bulk, OCR for scrambled pages (see below); Docling for structure on a subset |
 | Balance | Chevrolet dominates the communications, so sample evenly by make, model and component |
 | Investigations | Only 31 in scope: useful as evidence, too few for statistics |
 | Backtest | 567 campaigns is workable, before removing those with no complaint trail |
 | Embedding cost | About $0.10 for complaints and $0.50 for all PDFs, at $0.02 per million tokens |
+
+## Update, 2026-12-28: first 500 PDFs
+
+A balanced set of 500 communications was downloaded (about 167 per make). This corrects the "no OCR needed" finding above, which came from 19 files.
+
+- 20 of the 520 communications tried had no PDF at the three known suffixes.
+- 168 of 2,193 pages (8%), in 49 documents, needed OCR. Most are Ford bulletins whose fonts give scrambled text; the rest are nearly empty or image-only pages.
+- 4 pages have no text after OCR.
+- OCR was compared with known text on 24 ordinary pages (8 per make, seed 42, about 7,300 words): it found 98-99.7% of the words. Accuracy on the scrambled pages themselves was not measured.

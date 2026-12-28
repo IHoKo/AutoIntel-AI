@@ -20,6 +20,7 @@ With NHTSA files in a dated folder such as `data/raw/2026-12-27`:
 ```sh
 uv run autointel ingest              # all four sources
 uv run autointel ingest complaints   # or just one
+uv run autointel documents           # download TSB PDFs and extract their text
 ```
 
 ## Checks
