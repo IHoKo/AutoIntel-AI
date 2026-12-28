@@ -17,12 +17,17 @@ class Candidate:
     content: tuple[str | None, str]  # document number and summary; repeats are resubmissions
     models: frozenset[Model]
     systems: frozenset[str]
+    urgent: bool = False  # replaces a bulletin that is already downloaded
 
 
 def load_candidates(
     conn: Connection, min_model_complaints: int
 ) -> tuple[list[Candidate], dict[int, str]]:
-    """Return communications about commonly reported models, and those already tried."""
+    """Return current communications about commonly reported models, and what was tried.
+
+    Superseded communications are left out of both, so they neither fill the target nor count as
+    coverage. Those already downloaded stay available as earlier versions.
+    """
     rows = conn.execute(
         """
         WITH common AS (
@@ -30,21 +35,33 @@ def load_candidates(
             GROUP BY make, model HAVING count(*) >= %s
         )
         SELECT c.nhtsa_id, extract(year FROM c.added_date)::int, c.document_number, c.summary,
-            array_agg(DISTINCT v.make || chr(9) || v.model), array_agg(DISTINCT p.system)
+            array_agg(DISTINCT v.make || chr(9) || v.model), array_agg(DISTINCT p.system),
+            EXISTS (SELECT FROM communication_superseded s JOIN document d USING (nhtsa_id)
+                WHERE s.superseded_by = c.nhtsa_id AND d.status = 'downloaded')
         FROM communication c
         JOIN communication_vehicle USING (nhtsa_id)
         JOIN vehicle v USING (vehicle_id)
         JOIN common USING (make, model)
         JOIN component p USING (component)
+        WHERE NOT EXISTS (
+            SELECT FROM communication_superseded s WHERE s.nhtsa_id = c.nhtsa_id)
         GROUP BY c.nhtsa_id
         """,
         (min_model_complaints,),
     )
     candidates = []
-    for nhtsa_id, year, number, summary, models, systems in rows:
+    for nhtsa_id, year, number, summary, models, systems, urgent in rows:
         pairs = frozenset((make, model) for make, model in (m.split("\t") for m in models))
-        candidates.append(Candidate(nhtsa_id, year, (number, summary), pairs, frozenset(systems)))
-    tried = {row[0]: row[1] for row in conn.execute("SELECT nhtsa_id, status FROM document")}
+        candidates.append(
+            Candidate(nhtsa_id, year, (number, summary), pairs, frozenset(systems), urgent)
+        )
+    tried = {
+        row[0]: row[1]
+        for row in conn.execute(
+            "SELECT nhtsa_id, status FROM document"
+            " WHERE nhtsa_id NOT IN (SELECT nhtsa_id FROM communication_superseded)"
+        )
+    }
     return candidates, tried
 
 
@@ -53,8 +70,10 @@ def choose(
 ) -> list[Candidate]:
     """Pick enough documents to reach the target, always filling the least covered gap.
 
-    Each step takes the make with the fewest documents, then its least covered model, then the
-    communication whose component system is least covered for that make.
+    Newer versions of bulletins that are already downloaded come first.
+
+    After that, each step takes the make with the fewest documents, then its least covered
+    model, then the communication whose component system is least covered for that make.
     """
     makes: Counter[str] = Counter()
     models: Counter[Model] = Counter()
@@ -80,7 +99,12 @@ def choose(
             cover(candidate)
 
     chosen: list[Candidate] = []
+    waiting = {c.nhtsa_id: c for group in pool.values() for c in group if c.urgent}
     missing = target - sum(status == "downloaded" for status in tried.values())
+    for candidate in sorted(waiting.values(), key=order)[: max(missing, 0)]:
+        if candidate.content not in used:
+            cover(candidate)
+            chosen.append(candidate)
     while len(chosen) < missing and pool:
         model = min(pool, key=lambda m: (makes[m[0]], models[m], m))
         pool[model] = [c for c in pool[model] if c.content not in used]

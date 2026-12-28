@@ -7,12 +7,22 @@ from typing import Annotated
 import httpx
 import typer
 
-from autointel.core.settings import Settings, load_document_config, load_scope
+from autointel.core.settings import (
+    Settings,
+    load_document_config,
+    load_retrieval_config,
+    load_scope,
+)
 from autointel.documents.fetch import fetch_documents
 from autointel.documents.parse import parse_documents
+from autointel.documents.revisions import update_superseded
 from autointel.ingestion import loader
 from autointel.ingestion.normalise import load_component_systems, load_model_aliases
 from autointel.ingestion.sources import SOURCES
+from autointel.llm.embeddings import OpenAIEmbedder
+from autointel.retrieval.dense import embed_pending, find_pending
+from autointel.retrieval.dense import search as dense_search
+from autointel.retrieval.passages import update_passages
 from autointel.storage.db import connect
 
 app = typer.Typer(no_args_is_help=True)
@@ -89,3 +99,45 @@ def documents() -> None:
     if fetched["failed"]:
         typer.echo("Some downloads failed. Run the command again to retry them.", err=True)
         raise typer.Exit(1)
+
+
+def make_embedder(settings: Settings, model: str) -> OpenAIEmbedder | None:
+    key = settings.openai_api_key.get_secret_value() if settings.openai_api_key else ""
+    return OpenAIEmbedder(key, model) if key else None
+
+
+@app.command()
+def index() -> None:
+    """Split all text into passages, then embed new or changed ones."""
+    settings = Settings()
+    config = load_retrieval_config(settings.config_dir / "retrieval.yaml")
+    with connect(settings) as conn:
+        typer.echo(f"superseded communications: {update_superseded(conn):,}")
+        passages = update_passages(conn, config)
+        conn.commit()
+        typer.echo("passages: " + ", ".join(f"{k} {v:,}" for k, v in passages.items()))
+
+        pending = find_pending(conn, config.embedding_model, config.strategy)
+        tokens = sum(item.tokens for item in pending)
+        cost = tokens / 1e6 * config.embedding_price_per_million_tokens
+        typer.echo(f"to embed: {len(pending):,} texts, {tokens:,} tokens, about ${cost:.2f}")
+        embedder = make_embedder(settings, config.embedding_model)
+        if embedder is None:
+            typer.echo("No OPENAI_API_KEY in .env, so embedding was skipped.")
+            return
+        embed_pending(conn, embedder, pending, lambda n: typer.echo(f"embedded {n:,}"))
+
+
+@app.command()
+def search(question: str, limit: Annotated[int, typer.Option(min=1, max=50)] = 5) -> None:
+    """Show the passages closest to a question."""
+    settings = Settings()
+    config = load_retrieval_config(settings.config_dir / "retrieval.yaml")
+    embedder = make_embedder(settings, config.embedding_model)
+    if embedder is None:
+        raise typer.BadParameter("OPENAI_API_KEY is missing from .env")
+    with connect(settings) as conn:
+        for hit in dense_search(conn, embedder, question, config.strategy, limit):
+            page = f" page {hit.page_number}" if hit.page_number else ""
+            typer.echo(f"{hit.similarity:.3f} {hit.source_type} {hit.source_key}{page}")
+            typer.echo(f"  {' '.join(hit.text.split())[:300]}\n")

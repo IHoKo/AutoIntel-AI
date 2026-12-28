@@ -1,4 +1,5 @@
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -43,6 +44,11 @@ def test_choose_counts_earlier_downloads_and_skips_failures() -> None:
 def test_choose_skips_resubmitted_bulletins() -> None:
     pool = [candidate(n, "F1", "ENGINE", content="same") for n in range(3)]
     assert len(choose(pool, {}, target=3, seed=1)) == 1
+
+
+def test_choose_takes_replacements_first() -> None:
+    replacement = replace(candidate(200, "F1", "ENGINE"), urgent=True)
+    assert choose([*POOL, replacement], {}, target=1, seed=1) == [replacement]
 
 
 def run(handler: httpx.MockTransport, folder: Path, limit: int = 1000) -> fetch.Fetched:

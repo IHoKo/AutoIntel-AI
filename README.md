@@ -21,7 +21,11 @@ With NHTSA files in a dated folder such as `data/raw/2026-12-27`:
 uv run autointel ingest              # all four sources
 uv run autointel ingest complaints   # or just one
 uv run autointel documents           # download TSB PDFs and extract their text
+uv run autointel index               # split text into passages and embed them
+uv run autointel search "brake pedal feels soft"
 ```
+
+Embedding and search need `OPENAI_API_KEY` in `.env`. Embedding sends NHTSA's public text, with phone numbers, emails and full VINs masked in complaints, to OpenAI.
 
 ## Checks
 

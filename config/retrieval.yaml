@@ -1,0 +1,6 @@
+# Baseline: fixed-size passages that never cross a page, so every citation has one page.
+passage_tokens: 400
+overlap_tokens: 50
+embedding_model: text-embedding-3-small
+# US dollars, used only for the estimate shown before embedding.
+embedding_price_per_million_tokens: 0.02

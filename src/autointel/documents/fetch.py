@@ -15,6 +15,7 @@ from pathlib import Path
 import httpx
 
 from autointel.core.settings import DocumentConfig
+from autointel.documents.revisions import update_superseded
 from autointel.documents.select import Candidate, choose, load_candidates
 from autointel.storage.db import Connection
 
@@ -114,6 +115,7 @@ def fetch_documents(
     max_bytes = config.max_megabytes * 1_000_000
     totals: Counter[str] = Counter()
     for _ in range(MAX_ROUNDS):
+        update_superseded(conn)
         candidates, tried = load_candidates(conn, config.min_model_complaints)
         conn.commit()
         chosen = choose(candidates, tried, config.target, config.seed)

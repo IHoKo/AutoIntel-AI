@@ -63,3 +63,26 @@ class DocumentConfig(BaseModel):
 
 def load_document_config(path: Path) -> DocumentConfig:
     return DocumentConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+class RetrievalConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    passage_tokens: int = Field(gt=0, le=8000)
+    overlap_tokens: int = Field(ge=0)
+    embedding_model: str
+    embedding_price_per_million_tokens: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def check_overlap(self) -> Self:
+        if self.overlap_tokens * 2 > self.passage_tokens:
+            raise ValueError("overlap is more than half of the passage size")
+        return self
+
+    @property
+    def strategy(self) -> str:
+        return f"fixed-{self.passage_tokens}-{self.overlap_tokens}"
+
+
+def load_retrieval_config(path: Path) -> RetrievalConfig:
+    return RetrievalConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
