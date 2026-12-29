@@ -42,6 +42,18 @@ The questions were written from sampled records, so real questions may be harder
 
 Embedding, search and `ask` need `OPENAI_API_KEY` in `.env`. Embedding sends NHTSA's public text, with phone numbers, emails and full VINs masked in complaints, to OpenAI. `search` and `ask` also send your question. Model calls and their estimated cost are recorded in the `llm_call` table.
 
+## Counts and trends
+
+```sh
+uv run autointel ask "How many 2021 Explorer complaints mention the transmission?"
+uv run autointel stats "2021 Ford Explorer" --by system
+uv run autointel stats "Ford Bronco Sport" --trend
+```
+
+In `ask`, a model only turns the question into a fixed form. Tested SQL does the counting, on distinct records, and a question with a condition the form cannot express is refused rather than counted without it. `stats` uses the same queries with no model or API key. Trends compare the last six complete months with the six before, allowing for normal variation. Counts are not failure rates: they also depend on sales, age and publicity.
+
+`uv run autointel evaluate-counts --split test` checks counting questions against separately written SQL. The first held-back run got 20 of 20 right.
+
 ## Answer quality
 
 `uv run autointel evaluate-answers` answers 40 questions with known facts, 14 of them unanswerable, and has a stronger model check every claim against its source. It costs about $0.15. The judge is first tested on 16 claims with known verdicts. First run, 2026-12-28:

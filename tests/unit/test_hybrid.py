@@ -58,6 +58,23 @@ def test_vehicles_in_a_question(question: str, models: str, years: str) -> None:
     assert {str(v.model_year) for v in found} == set(filter(None, years.split(",")))
 
 
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("2021 Explorer vs 2023 Ford Escape", "EXPLORER 2021,EXPLORER HYBRID 2021,ESCAPE 2023"),
+        ("2021 Ford Bronco vs 2023 Toyota 4Runner", "BRONCO 2021,4RUNNER 2023"),
+        ("Bronco and 4Runner 2022", "BRONCO 2022,4RUNNER 2022"),
+        ("compare 2022 bronco with escape", "BRONCO 2022,ESCAPE 2022"),
+        ("2019 Bronco", ""),
+        ("2019-2021 Bronco", ""),
+        ("2019 Bronco and 2021 4Runner", ""),
+    ],
+)
+def test_each_vehicle_keeps_its_own_year(question: str, expected: str) -> None:
+    found = FINDER.find(question, exact=True, names=["escape"])
+    assert {f"{v.model} {v.model_year}" for v in found} == set(filter(None, expected.split(",")))
+
+
 def test_terms_keep_codes_and_unify_campaign_numbers() -> None:
     stemmer = Stemmer.Stemmer("english")
     assert terms("25V-274", stemmer) == terms("25V274000", stemmer) == ["25v274"]

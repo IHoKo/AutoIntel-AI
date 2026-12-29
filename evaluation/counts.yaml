@@ -1,0 +1,44 @@
+# Counting questions with reference SQL written separately from the metric code.
+# expect: count (the SQL gives the total, or label and value rows), text (not a counting
+# question, so it goes to the normal answer) or refuse (it must say it cannot count this).
+# `test` was first scored on 2026-12-28 after the work on `dev` was finished: 20 of 20.
+- {split: dev, expect: count, question: "How many complaints are there about the 2021 Ford Explorer?", sql: "SELECT count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model LIKE 'EXPLORER%' AND model_year = 2021"}
+- {split: dev, expect: count, question: "How many 2021 Explorer complaints mention the transmission?", sql: "SELECT count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model LIKE 'EXPLORER%' AND model_year = 2021 AND narrative ~* '\\mtransmission'"}
+- {split: dev, expect: count, question: "Number of recalls for the 2022 Toyota Tundra", sql: "SELECT count(DISTINCT campaign_number) FROM recall_vehicle JOIN vehicle USING (vehicle_id) WHERE model LIKE 'TUNDRA%' AND model_year = 2022"}
+- {split: dev, expect: count, question: "How many Silverado 1500 complaints involved a crash?", sql: "SELECT count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model = 'SILVERADO 1500' AND crash"}
+- {split: dev, expect: count, question: "Which component do 2023 Colorado owners complain about most?", sql: "SELECT system, count(DISTINCT odi_number) FROM complaint JOIN vehicle USING (vehicle_id) JOIN complaint_component USING (odi_number) JOIN component USING (component) WHERE model = 'COLORADO' AND model_year = 2023 GROUP BY 1"}
+- {split: dev, expect: count, question: "Are Bronco Sport complaints going up?", sql: "SELECT to_char(received_date, 'YYYY-MM'), count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model = 'BRONCO SPORT' GROUP BY 1"}
+- {split: dev, expect: count, question: "Compare the number of complaints for the RAV4, Escape and Equinox", sql: "SELECT make || ' ' || model, count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model ~ '^(RAV4|ESCAPE)' OR model = 'EQUINOX' GROUP BY 1"}
+- {split: dev, expect: count, question: "How many brake complaints did Ford get in 2025?", sql: "SELECT count(DISTINCT odi_number) FROM complaint JOIN vehicle USING (vehicle_id) JOIN complaint_component USING (odi_number) WHERE make = 'FORD' AND component LIKE 'SERVICE BRAKES%' AND received_date BETWEEN '2025-01-01' AND '2025-12-31'"}
+- {split: dev, expect: count, question: "How many fires were reported for the Chevy Bolt?", sql: "SELECT count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model LIKE 'BOLT%' AND fire"}
+- {split: dev, expect: count, question: "Complaints per year for the Toyota Tacoma", sql: "SELECT to_char(received_date, 'YYYY'), count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model LIKE 'TACOMA%' GROUP BY 1"}
+- {split: dev, expect: count, question: "How many NHTSA investigations cover the Mustang Mach-E?", sql: "SELECT count(DISTINCT action_number) FROM investigation_vehicle JOIN vehicle USING (vehicle_id) WHERE model = 'MUSTANG MACH E'"}
+- {split: dev, expect: refuse, question: "How many complaints does the 2022 Honda Civic have?"}
+- {split: dev, expect: refuse, question: "How many complaints are there for the 2018 Ford Explorer?"}
+- {split: dev, expect: refuse, question: "How many Ford Escape complaints came from California?"}
+- {split: dev, expect: refuse, question: "Which SUV has the most complaints?"}
+- {split: dev, expect: text, question: "How many amps is the correct fuse in the 2025 F-150 hybrid recall?"}
+- {split: dev, expect: text, question: "How long is the special coverage on the 2021 Trailblazer turbo?"}
+- {split: dev, expect: text, question: "What do owners say about the 2024 Tacoma transmission?"}
+- {split: dev, expect: text, question: "Is the 2023 RAV4 more reliable than the 2023 Escape?"}
+
+- {split: test, expect: count, question: "How many complaints has NHTSA received about the 2022 Maverick?", sql: "SELECT count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model LIKE 'MAVERICK%' AND model_year = 2022"}
+- {split: test, expect: count, question: "Total Toyota recalls since the start of 2024", sql: "SELECT count(DISTINCT campaign_number) FROM recall JOIN recall_vehicle USING (campaign_number) JOIN vehicle USING (vehicle_id) WHERE make = 'TOYOTA' AND report_received_date >= '2024-01-01'"}
+- {split: test, expect: count, question: "How many people were injured according to Highlander complaints?", sql: "SELECT sum(injuries) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model LIKE 'HIGHLANDER%'"}
+- {split: test, expect: count, question: "Count the 2021 Bronco complaints that contain the word roof", sql: "SELECT count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model = 'BRONCO' AND model_year = 2021 AND narrative ~* '\\mroof'"}
+- {split: test, expect: count, question: "What are the most common problem areas on the 2022 Tundra?", sql: "SELECT system, count(DISTINCT odi_number) FROM complaint JOIN vehicle USING (vehicle_id) JOIN complaint_component USING (odi_number) JOIN component USING (component) WHERE model LIKE 'TUNDRA%' AND model_year = 2022 GROUP BY 1"}
+- {split: test, expect: count, question: "Is the number of engine complaints about the Silverado 1500 rising or falling?", sql: "SELECT to_char(received_date, 'YYYY-MM'), count(DISTINCT odi_number) FROM complaint JOIN vehicle USING (vehicle_id) JOIN complaint_component USING (odi_number) WHERE model = 'SILVERADO 1500' AND component ~ '^ENGINE( AND ENGINE COOLING)?(:|$)' GROUP BY 1"}
+- {split: test, expect: count, question: "Which Chevrolet model gets the most complaints?", sql: "SELECT make || ' ' || model, count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE make = 'CHEVROLET' GROUP BY 1"}
+- {split: test, expect: count, question: "How many steering complaints are there for the 2023 F-150?", sql: "SELECT count(DISTINCT odi_number) FROM complaint JOIN vehicle USING (vehicle_id) JOIN complaint_component USING (odi_number) WHERE model IN ('F-150', 'F-150 HYBRID') AND model_year = 2023 AND component ~ '^STEERING(:|$)'"}
+- {split: test, expect: count, question: "Break down Corolla Cross complaints by model year", sql: "SELECT model_year::text, count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE model LIKE 'COROLLA CROSS%' GROUP BY 1"}
+- {split: test, expect: count, question: "How many technical bulletins and other manufacturer communications exist for the 2024 Equinox EV?", sql: "SELECT count(DISTINCT nhtsa_id) FROM communication_vehicle JOIN vehicle USING (vehicle_id) WHERE model = 'EQUINOX EV' AND model_year = 2024"}
+- {split: test, expect: count, question: "What percentage of 2021 RAV4 complaints are about the fuel system?", sql: "SELECT count(DISTINCT odi_number) FROM complaint JOIN vehicle USING (vehicle_id) JOIN complaint_component USING (odi_number) JOIN component USING (component) WHERE model LIKE 'RAV4%' AND model_year = 2021 AND system = 'FUEL/PROPULSION SYSTEM'"}
+- {split: test, expect: count, question: "Did Ford, Toyota or Chevrolet get more complaints in 2026?", sql: "SELECT make, count(*) FROM complaint JOIN vehicle USING (vehicle_id) WHERE received_date >= '2026-01-01' GROUP BY 1"}
+- {split: test, expect: refuse, question: "How many recalls does the 2023 Hyundai Tucson have?"}
+- {split: test, expect: refuse, question: "How many Tahoe complaints were for vehicles with under 5,000 miles?"}
+- {split: test, expect: refuse, question: "Compare complaint numbers for the 2022 RAV4 and the 2022 Honda CR-V"}
+- {split: test, expect: refuse, question: "What is the complaint rate per 1,000 vehicles sold for the 2022 F-150?"}
+- {split: test, expect: text, question: "How many miles does the special coverage last on the 2021 Trailblazer?"}
+- {split: test, expect: text, question: "How many times did an owner have the Explorer transmission replaced?"}
+- {split: test, expect: text, question: "What is the most dangerous problem with the Bolt battery?"}
+- {split: test, expect: text, question: "How does Ford fix a flickering SYNC 3 screen?"}

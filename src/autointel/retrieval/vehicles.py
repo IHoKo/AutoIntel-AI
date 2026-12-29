@@ -87,35 +87,56 @@ class VehicleFinder:
         self._ordinary = {_phrase(name) for name in words.ordinary}
         self._longest = max(map(len, self._models), default=1)
 
-    def find(self, question: str) -> list[Vehicle]:
-        """Return the vehicles named, or an empty list if none are."""
+    def find(self, question: str, exact: bool = False, names: Iterable[str] = ()) -> list[Vehicle]:
+        """Return the vehicles named, or an empty list if none are.
+
+        A model year outside the data is ignored, because documents about other years may still
+        help. With `exact` it gives no vehicles instead, which is what counting needs.
+        `names` are parts of the question already known to be vehicles, so that a word such as
+        "escape" in them is not taken for an ordinary word.
+        """
         original = _words(question)
         words = [word.upper() for word in original]
-        makes: set[str] = set()
-        models: set[tuple[str, str]] = set()
-        years: set[int] = set()
+        known = [set(_phrase(name)) for name in names]
+        makes: list[tuple[str, set[int]]] = []
+        models: list[tuple[set[tuple[str, str]], set[int]]] = []
         at = 0
+        # Years written before a make belong to the model right after it: "2022 Ford Explorer".
+        carried: set[int] = set()
         while at < len(words):
             size = 1
             if make := self._makes.get((words[at],)):
-                makes.add(make)
-                years |= self._years_before(words, at)
+                carried = self._years_before(words, at)
+                makes.append((make, carried | self._years_after(words, at + 1)))
             else:
                 for length in range(min(self._longest, len(words) - at), 0, -1):
                     phrase = tuple(words[at : at + length])
-                    if phrase in self._models and self._is_name(phrase, original, words, at):
+                    if phrase in self._models and (
+                        any(name.issuperset(phrase) for name in known)
+                        or self._is_name(phrase, original, words, at)
+                    ):
                         size = length
-                        models |= self._models[phrase]
-                        years |= self._years_before(words, at) | self._years_after(words, at + size)
+                        years = carried | self._years_before(words, at)
+                        years |= self._years_after(words, at + size)
+                        models.append((self._models[phrase], years))
                         break
+                carried = set()
             at += size
-        found = [
-            v
-            for v in self._vehicles
-            if ((v.make, v.model) in models if models else v.make in makes)
+        mentions = models or [
+            ({(v.make, v.model) for v in self._vehicles if v.make == make}, years)
+            for make, years in makes
         ]
-        # A year outside the data still leaves documents about the same model worth reading.
-        return [v for v in found if v.model_year in years] or found
+        # "2022 Escape and RAV4": a vehicle without its own year takes those of the others.
+        shared = {year for _, years in mentions for year in years}
+        covered = {v.model_year for v in self._vehicles}
+        if exact and not shared <= covered:
+            return []
+        chosen = set()
+        for members, years in mentions:
+            found = [v for v in self._vehicles if (v.make, v.model) in members]
+            in_years = [v for v in found if v.model_year in (years or shared)]
+            chosen.update(in_years if exact and shared else in_years or found)
+        return [v for v in self._vehicles if v in chosen]
 
     def _is_name(self, phrase: Phrase, original: list[str], words: list[str], at: int) -> bool:
         if phrase not in self._ordinary and not all(word.isdigit() for word in phrase):

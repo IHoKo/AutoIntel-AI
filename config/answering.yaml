@@ -3,6 +3,8 @@ passages: 8
 # The baseline is a fixed comparison point, so leave this unchanged.
 baseline_passages: 5
 prompt: answer_v1
+# Decides whether a question needs counting, and which count.
+route_prompt: route_v1
 model: gpt-6-luna
 reasoning_effort: low
 # Includes reasoning tokens. A longer answer is stopped and reported as a failure.

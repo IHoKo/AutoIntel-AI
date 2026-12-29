@@ -123,6 +123,7 @@ class AnsweringConfig(BaseModel):
     passages: int = Field(gt=0, le=50)
     baseline_passages: int = Field(gt=0, le=50)
     prompt: str = Field(pattern=r"^[a-z0-9_]+$")
+    route_prompt: str = Field(pattern=r"^[a-z0-9_]+$")
     model: str
     reasoning_effort: Literal["none", "low", "medium", "high"]
     max_output_tokens: int = Field(gt=0)

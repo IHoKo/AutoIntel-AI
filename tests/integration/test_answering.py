@@ -27,8 +27,8 @@ from tests.integration.test_documents import bulletin
 from tests.integration.test_other_sources import load
 
 CONFIG = AnsweringConfig(
-    passages=5, baseline_passages=5, prompt="answer_v1", model="fake", reasoning_effort="low",
-    max_output_tokens=100, input_price=1, output_price=10,
+    passages=5, baseline_passages=5, prompt="answer_v1", route_prompt="route_v1",
+    model="fake", reasoning_effort="low", max_output_tokens=100, input_price=1, output_price=10,
 )  # fmt: skip
 HIT = Hit(1, "communication", "1", None, "Replace the brake booster.", 0.7)
 
