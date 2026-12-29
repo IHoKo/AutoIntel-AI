@@ -150,3 +150,15 @@ class EvaluationConfig(BaseModel):
 
 def load_evaluation_config(path: Path) -> EvaluationConfig:
     return EvaluationConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+class AppConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    daily_budget_usd: float = Field(ge=0)
+    questions_per_minute: int = Field(gt=0)
+    max_question_chars: int = Field(gt=0)
+
+
+def load_app_config(path: Path) -> AppConfig:
+    return AppConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

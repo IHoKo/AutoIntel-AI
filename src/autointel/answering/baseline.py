@@ -26,6 +26,19 @@ class Answer(NamedTuple):
     model: str
     cost_usd: float
 
+    def only_owners(self, claim: Claim) -> bool:
+        """Tell whether a claim rests on complaints alone, which nobody has verified."""
+        kinds = {self.passages[quote.passage - 1][0].source_type for quote in claim.quotes}
+        return kinds == {"complaint"}
+
+    def quotes(self) -> dict[int, list[str]]:
+        """Return each cited passage number with its quotes, without repeats."""
+        found: dict[int, dict[str, None]] = {}
+        for claim in self.claims:
+            for quote in claim.quotes:
+                found.setdefault(quote.passage, {})[quote.text] = None
+        return {number: list(texts) for number, texts in found.items()}
+
 
 def build_input(question: str, passages: list[tuple[Hit, Source]]) -> str:
     """Send passages as JSON, so their text cannot be mistaken for the surrounding structure."""

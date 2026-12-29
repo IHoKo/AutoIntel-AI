@@ -1,6 +1,17 @@
 """Write a computed result in words, with how it was counted and what it does not show."""
 
-from autointel.analytics.metrics import PERIODS, Query, Result, Row, is_complete, period, run
+from typing import NamedTuple
+
+from autointel.analytics.metrics import (
+    PERIODS,
+    GroupBy,
+    Query,
+    Result,
+    Row,
+    is_complete,
+    period,
+    run,
+)
 from autointel.analytics.route import Request
 from autointel.analytics.trend import WINDOW, compare
 from autointel.storage.db import Connection
@@ -15,19 +26,31 @@ _NOUNS = {
 }
 
 
-def write(conn: Connection, request: Request, vehicles: str) -> list[str]:
-    """Return the answer as lines of text."""
+class Report(NamedTuple):
+    headline: str
+    # What was counted: vehicles, component, dates and share.
+    facts: list[str]
+    trend: list[str]
+    group_by: GroupBy
+    total: int
+    rows: list[Row]
+    # Set when the last row is a month, quarter or year that is not over.
+    unfinished: str | None
+    notes: list[str]
+
+
+def build(conn: Connection, request: Request, vehicles: str) -> Report:
     query = request.query
     result = run(conn, query)
     noun = _NOUNS[query.measure].format(record=query.record)
-    lines = [f"{result.total:,} {noun}", "", f"Vehicles: {vehicles}"]
+    facts = [f"Vehicles: {vehicles}"]
     if query.system:
-        lines.append(f"Component group: {query.system}")
+        facts.append(f"Component group: {query.system}")
     if query.word:
-        lines.append(f'Text contains a word starting with "{query.word}"')
+        facts.append(f'Text contains a word starting with "{query.word}"')
     start = query.date_from or result.first_day
     end = min(query.date_to or result.last_day, result.last_day)
-    lines.append(f"Dates: {start} to {end}")
+    facts.append(f"Dates: {start} to {end}")
 
     if query.system or query.word or query.measure in ("crashes", "fires"):
         everything = run(
@@ -35,34 +58,59 @@ def write(conn: Connection, request: Request, vehicles: str) -> list[str]:
         ).total
         if everything:
             share = result.total / everything
-            lines.append(
+            facts.append(
                 f"Share: {share:.1%} of the {everything:,} {query.record} for these vehicles"
             )
-    if request.trend:
-        lines += ["", *_trend(conn, query, result)]
-    if result.rows:
-        lines += ["", *_table(query, result)]
-    return [*lines, "", *_notes(query, result)]
-
-
-def _table(query: Query, result: Result) -> list[str]:
+    unfinished = None
     if query.group_by in PERIODS:
-        rows = result.rows[-MAX_ROWS:]
-        hidden = len(result.rows) - len(rows)
+        unfinished = next(
+            (
+                r.label
+                for r in result.rows
+                if not is_complete(r.label, query.group_by, result.last_day)
+            ),
+            None,
+        )
+    return Report(
+        headline=f"{result.total:,} {noun}",
+        facts=facts,
+        trend=_trend(conn, query, result) if request.trend else [],
+        group_by=query.group_by,
+        total=result.total,
+        rows=result.rows,
+        unfinished=unfinished,
+        notes=_notes(query, result),
+    )
+
+
+def write(report: Report) -> list[str]:
+    """Return the report as lines of text."""
+    lines = [report.headline, "", *report.facts]
+    if report.trend:
+        lines += ["", *report.trend]
+    if report.rows:
+        lines += ["", *_table(report)]
+    return [*lines, "", *report.notes]
+
+
+def _table(report: Report) -> list[str]:
+    if report.group_by in PERIODS:
+        rows = report.rows[-MAX_ROWS:]
+        hidden = len(report.rows) - len(rows)
         lines = [f"(the first {hidden} are not shown)"] if hidden else []
     else:
-        rows = result.rows[:MAX_ROWS]
-        hidden = len(result.rows) - len(rows)
+        rows = report.rows[:MAX_ROWS]
+        hidden = len(report.rows) - len(rows)
         lines = []
     width = max(len(row.label) for row in rows)
     for row in rows:
         line = f"  {row.label:<{width}}  {row.value:>7,}"
-        if query.group_by not in PERIODS and result.total:
-            line += f"  {row.value / result.total:>6.1%}"
-        elif not is_complete(row.label, query.group_by, result.last_day):
+        if report.group_by not in PERIODS and report.total:
+            line += f"  {row.value / report.total:>6.1%}"
+        elif row.label == report.unfinished:
             line += "  (incomplete)"
         lines.append(line)
-    if hidden and query.group_by not in PERIODS:
+    if hidden and report.group_by not in PERIODS:
         lines.append(f"  and {hidden} more")
     return lines
 
@@ -87,9 +135,10 @@ def _trend(conn: Connection, query: Query, result: Result) -> list[str]:
             f"Trend: {trend.direction}. The last {WINDOW} complete months had {trend.after:,},"
             f" the {WINDOW} before had {trend.before:,} ({change})."
         ]
-        others = run(conn, query._replace(vehicle_ids=None, system=None, word=None))
+        everything = query._replace(vehicle_ids=None, system=None, word=None)
+        others = run(conn, everything) if everything != query else result
         reference = compare([row.value for row in _split(query, others)[0]], None)
-        if reference.before:
+        if everything != query and reference.before:
             lines.append(
                 "For comparison, the same number for all vehicles and problems in the data"
                 f" changed {reference.after / reference.before - 1:+.0%}."

@@ -31,3 +31,12 @@ def record[T](
     )
     conn.commit()
     return cost
+
+
+def spent_today(conn: Connection) -> float:
+    """Return the recorded cost since midnight UTC, in US dollars."""
+    row = conn.execute(
+        "SELECT coalesce(sum(cost_usd), 0) FROM llm_call"
+        " WHERE created_at >= date_trunc('day', now(), 'UTC')"
+    ).fetchone()
+    return float(row[0]) if row else 0.0

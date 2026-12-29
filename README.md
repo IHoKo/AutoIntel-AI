@@ -68,6 +68,16 @@ In `ask`, a model only turns the question into a fixed form. Tested SQL does the
 
 These are automatic verdicts on a small set and have not yet been compared with a human reviewer.
 
+## Web app
+
+```sh
+uv run autointel app
+```
+
+Then open <http://localhost:8501>. **Ask** answers a question and shows the exact quotes and sources, or how a number was counted. **Overview** shows complaints over time and by component, filtered by make, model, model year and component. The API runs on port 8000, with its description at `/docs`.
+
+Both parts accept connections from this computer only, because there is no login. `config/app.yaml` limits the question length, the questions per minute and the OpenAI cost per day. The charts need no OpenAI key. Restart the app after `ingest` or `index`.
+
 ## Checks
 
 The tests need the database running. They use their own `autointel_test` database, which is recreated each time.

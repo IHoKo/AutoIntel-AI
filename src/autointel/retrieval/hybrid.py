@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter, defaultdict
+from copy import copy
 from pathlib import Path
 
 from autointel.core.settings import HybridConfig, RetrievalConfig
@@ -176,6 +177,12 @@ class HybridSearch:
         self._finder = VehicleFinder(load_vehicles(conn), words)
         self._keywords = load(conn, config.strategy, index_dir)
         self._reranker = reranker
+
+    def using(self, conn: Connection) -> "HybridSearch":
+        """Return the same search on another connection, sharing everything already loaded."""
+        other = copy(self)
+        other._conn = conn
+        return other
 
     def vehicles(self, question: str) -> list[Vehicle]:
         return self._finder.find(question)

@@ -12,16 +12,21 @@ from typing import Annotated
 import httpx
 import typer
 
-from autointel.analytics.metrics import GroupBy, Measure, Query, Record, run
-from autointel.analytics.report import write
-from autointel.analytics.route import CannotCount, Form, Request, list_systems
-from autointel.analytics.route import build_input as route_input
+from autointel.analytics.metrics import GroupBy, Measure, Record
+from autointel.analytics.report import Report, build, write
+from autointel.analytics.route import CannotCount, Form, list_systems
 from autointel.analytics.route import check as check_form
-from autointel.answering.baseline import Answer, AnswerError, answer
+from autointel.answering.baseline import Answer, AnswerError
 from autointel.answering.draft import Draft
+from autointel.assistant import (
+    Assistant,
+    MissingKey,
+    describe_vehicles,
+    make_embedder,
+    open_finder,
+    open_hybrid,
+)
 from autointel.core.settings import (
-    AnsweringConfig,
-    RetrievalConfig,
     Settings,
     load_answering_config,
     load_document_config,
@@ -39,17 +44,14 @@ from autointel.evaluation.search import CachedEmbedder, load_questions, rank_all
 from autointel.ingestion import loader
 from autointel.ingestion.normalise import load_component_systems, load_model_aliases
 from autointel.ingestion.sources import SOURCES
-from autointel.llm.calls import record
-from autointel.llm.embeddings import Embedder, OpenAIEmbedder
+from autointel.llm.embeddings import Embedder
 from autointel.llm.structured import OpenAIModel
 from autointel.retrieval import keywords
 from autointel.retrieval.dense import Hit, embed_pending, find_pending
 from autointel.retrieval.dense import search as dense_search
-from autointel.retrieval.hybrid import HybridSearch
 from autointel.retrieval.passages import update_passages
-from autointel.retrieval.rerank import LocalReranker
-from autointel.retrieval.vehicles import Vehicle, VehicleFinder, load_vehicle_words, load_vehicles
 from autointel.storage.db import Connection, connect
+from autointel.ui.launch import LaunchError, launch
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -127,11 +129,6 @@ def documents() -> None:
         raise typer.Exit(1)
 
 
-def make_embedder(settings: Settings, model: str) -> OpenAIEmbedder | None:
-    key = settings.openai_api_key.get_secret_value() if settings.openai_api_key else ""
-    return OpenAIEmbedder(key, model) if key else None
-
-
 @app.command()
 def index() -> None:
     """Split all text into passages, then embed new or changed ones."""
@@ -160,29 +157,6 @@ def index() -> None:
 Baseline = Annotated[
     bool, typer.Option("--baseline", help="Use the simple search kept for comparison.")
 ]
-
-
-def open_hybrid(
-    settings: Settings,
-    conn: Connection,
-    embedder: Embedder,
-    config: RetrievalConfig,
-    rerank: bool,
-) -> HybridSearch:
-    words = load_vehicle_words(settings.config_dir / "vehicle_words.yaml")
-    reranker = LocalReranker(config.rerank, settings.data_dir / "models") if rerank else None
-    return HybridSearch(conn, embedder, config, words, settings.data_dir / "index", reranker)
-
-
-def describe_vehicles(
-    vehicles: list[Vehicle], everything: str = "all (no vehicle recognised in the question)"
-) -> str:
-    if not vehicles:
-        return everything
-    names = sorted({f"{v.make} {v.model}" for v in vehicles})
-    years = sorted({v.model_year for v in vehicles})
-    listed = ", ".join(names[:4]) + (f" and {len(names) - 4} more" if len(names) > 4 else "")
-    return f"{listed}, {years[0]}" + (f"-{years[-1]}" if len(years) > 1 else "")
 
 
 def find_hits(
@@ -267,8 +241,7 @@ def show(result: Answer) -> None:
     if result.claims:
         for claim in result.claims:
             marks = "".join(f"[{n}]" for n in dict.fromkeys(q.passage for q in claim.quotes))
-            cited = {result.passages[q.passage - 1][0].source_type for q in claim.quotes}
-            note = " (owner reports only, not verified)" if cited == {"complaint"} else ""
+            note = " (owner reports only, not verified)" if result.only_owners(claim) else ""
             typer.echo(f"- {claim.text} {marks}{note}")
         if result.missing:
             typer.echo(f"\nNot covered: {result.missing}")
@@ -278,10 +251,7 @@ def show(result: Answer) -> None:
         if result.missing:
             typer.echo(f"Missing: {result.missing}")
         typer.echo("\nPassages searched")
-    quotes: dict[int, dict[str, None]] = {}
-    for claim in result.claims:
-        for quote in claim.quotes:
-            quotes.setdefault(quote.passage, {})[quote.text] = None
+    quotes = result.quotes()
     for number, (hit, source) in enumerate(result.passages, start=1):
         if result.claims and number not in quotes:
             continue
@@ -290,7 +260,7 @@ def show(result: Answer) -> None:
         typer.echo(f"    {source.vehicles}")
         if source.replaced_by:
             typer.echo(f"    Older version, replaced by {source.replaced_by}")
-        for text in quotes.get(number, {}):
+        for text in quotes.get(number, []):
             typer.echo(f'    "{text}"')
         if source.url:
             typer.echo(f"    {source.url}")
@@ -300,38 +270,6 @@ def show(result: Answer) -> None:
             f" and {result.rejected_claims} claims left without support."
         )
     typer.echo(f"\n{result.model}, about ${result.cost_usd:.5f}")
-
-
-def open_finder(settings: Settings, conn: Connection) -> VehicleFinder:
-    words = load_vehicle_words(settings.config_dir / "vehicle_words.yaml")
-    return VehicleFinder(load_vehicles(conn), words)
-
-
-def route(
-    settings: Settings, conn: Connection, config: AnsweringConfig, question: str
-) -> Request | None:
-    """Return the count the question asks for, or None when it needs documents."""
-    assert settings.openai_api_key is not None
-    model = OpenAIModel(
-        settings.openai_api_key.get_secret_value(),
-        config.model,
-        Form,
-        config.reasoning_effort,
-        config.max_output_tokens,
-    )
-    systems = list_systems(conn)
-    last_day = run(conn, Query()).last_day
-    instructions = (settings.prompt_dir / f"{config.route_prompt}.md").read_text(encoding="utf-8")
-    reply = model.ask(instructions, route_input(question, systems, last_day))
-    record(
-        conn, "route", config.model, config.route_prompt, reply, config.input_price,
-        config.output_price,
-    )  # fmt: skip
-    if reply.content is None:
-        raise AnswerError(f"the model's reply was {reply.outcome}")
-    if reply.content.kind == "text":
-        return None
-    return check_form(reply.content, question, open_finder(settings, conn), systems)
 
 
 @app.command()
@@ -361,7 +299,8 @@ def stats(
             request = check_form(form, vehicle, open_finder(settings, conn), list_systems(conn))
         except CannotCount as error:
             raise typer.BadParameter(str(error)) from error
-        for line in write(conn, request, describe_vehicles(request.vehicles, "all in the data")):
+        named = describe_vehicles(request.vehicles, "all in the data")
+        for line in write(build(conn, request, named)):
             typer.echo(line)
 
 
@@ -371,9 +310,10 @@ def evaluate_counts(
 ) -> None:
     """Compare counting questions with separately written SQL."""
     settings = Settings()
-    config = load_answering_config(settings.config_dir / "answering.yaml")
-    if settings.openai_api_key is None:
-        raise typer.BadParameter("OPENAI_API_KEY is missing from .env")
+    try:
+        assistant = Assistant.open(settings)
+    except MissingKey as error:
+        raise typer.BadParameter(str(error)) from error
     questions = [
         q
         for q in answer_checks.load(settings.evaluation_dir / "counts.yaml", CountQuestion)
@@ -383,7 +323,7 @@ def evaluate_counts(
     with connect(settings) as conn:
         for item in questions:
             try:
-                request = route(settings, conn, config, item.question)
+                request = assistant.route(conn, item.question)
             except CannotCount as error:
                 problem = "" if item.expect == "refuse" else f"refused: {error}"
             except AnswerError as error:
@@ -401,43 +341,31 @@ def evaluate_counts(
 def ask(question: str, baseline: Baseline = False) -> None:
     """Answer a question with checked quotes, or say that the evidence is missing."""
     settings = Settings()
-    retrieval = load_retrieval_config(settings.config_dir / "retrieval.yaml")
-    config = load_answering_config(settings.config_dir / "answering.yaml")
-    instructions = (settings.prompt_dir / f"{config.prompt}.md").read_text(encoding="utf-8")
-    embedder = make_embedder(settings, retrieval.embedding_model)
-    if embedder is None or settings.openai_api_key is None:
-        raise typer.BadParameter("OPENAI_API_KEY is missing from .env")
     if not question.strip():
         raise typer.BadParameter("the question is empty")
-    writer = OpenAIModel(
-        settings.openai_api_key.get_secret_value(),
-        config.model,
-        Draft,
-        config.reasoning_effort,
-        config.max_output_tokens,
-    )
+    try:
+        assistant = Assistant.open(settings)
+    except MissingKey as error:
+        raise typer.BadParameter(str(error)) from error
     with connect(settings) as conn:
-        if not baseline:
-            try:
-                request = route(settings, conn, config, question)
-            except CannotCount as error:
-                typer.echo(f"This can't be counted from the data. {error}")
-                return
-            except AnswerError as error:
-                typer.echo(f"No answer: {error}", err=True)
-                raise typer.Exit(1) from error
-            if request:
-                named = describe_vehicles(request.vehicles, "all in the data")
-                for line in write(conn, request, named):
-                    typer.echo(line)
-                return
-        limit = config.baseline_passages if baseline else config.passages
-        hits = find_hits(settings, conn, embedder, question, limit, baseline)
         try:
-            show(answer(conn, writer, question, hits, config, instructions))
+            result = (
+                assistant.ask_baseline(conn, question)
+                if baseline
+                else assistant.ask(conn, question)
+            )
+        except CannotCount as error:
+            typer.echo(f"This can't be counted from the data. {error}")
+            return
         except AnswerError as error:
             typer.echo(f"No answer: {error}", err=True)
             raise typer.Exit(1) from error
+    if isinstance(result, Report):
+        for line in write(result):
+            typer.echo(line)
+        return
+    typer.echo(f"Vehicles searched: {result.vehicles}\n")
+    show(result.answer)
 
 
 @app.command()
@@ -499,3 +427,13 @@ def evaluate_answers() -> None:
         typer.echo(f"{name:12} {count:3} of {total:3} ({count / max(total, 1):.0%})")
     cost = judge.cost + sum(a.cost_usd for a in written if isinstance(a, Answer))
     typer.echo(f"about ${cost:.3f}, details in {path}")
+
+
+@app.command(name="app")
+def start_app() -> None:
+    """Open the web app on this computer. Press Ctrl+C to stop it."""
+    try:
+        launch(typer.echo)
+    except LaunchError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
