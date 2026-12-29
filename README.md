@@ -1,6 +1,63 @@
 # AutoIntel-AI
 
-Evidence-backed vehicle reliability intelligence from public NHTSA data. Early development: see the [data check](docs/data-check.md).
+Ask questions about vehicle problems and get answers with the exact quotes behind them, from public NHTSA data on Ford, Toyota and Chevrolet vehicles (model years 2021-2025).
+
+![First page of the app, with a question box, example questions and vehicle photos](docs/images/home.jpg)
+
+Owners' complaints, recalls, investigations and repair bulletins are public but hard to use: there are tens of thousands of records, and many bulletins are PDFs. This project makes them searchable and is built around three rules:
+
+- **Show the evidence.** Code checks that every quote in an answer really appears in its source.
+- **Never let the model invent a number.** The model only decides what to count. Tested SQL does the counting.
+- **Say when the answer isn't there.** If the evidence is missing, the app says so.
+
+## What it looks like
+
+**An answer with its source.** Each statement comes with the exact quote, the document and the page.
+
+![An answer about a flickering screen, with the quoted repair bulletin](docs/images/answer.jpg)
+
+**A vehicle at a glance.** Complaints over time and by part, with unusual months pointed out.
+
+![Complaints about the Ford Bronco Sport, with a chart and an unusual month marked](docs/images/vehicle.jpg)
+
+**Its own test results.** Scores with their uncertainty, and every mistake listed.
+
+![Test results page with scores and 95% intervals](docs/images/tests.jpg)
+
+## How it works
+
+```mermaid
+flowchart TD
+    data["NHTSA data<br/>complaints, recalls, investigations, bulletins"] --> db[("PostgreSQL + pgvector")]
+    q(["Your question"]) --> route{"Does it ask<br/>for a number?"}
+    route -- "Yes" --> form["Model fills in a form,<br/>code checks it"]
+    form --> sql["Fixed SQL counts"]
+    route -- "No" --> search["Search by meaning and keywords,<br/>filtered by vehicle"]
+    search --> rerank["Local model reranks<br/>the best results"]
+    rerank --> write["Model writes an answer<br/>with quotes"]
+    write --> check["Code checks<br/>every quote"]
+    db -.-> sql
+    db -.-> search
+    sql --> a(["Answer with evidence,<br/>or a clear no"])
+    check --> a
+```
+
+**Built with** Python, PostgreSQL with pgvector, OpenAI models, BM25, a local ONNX reranker, FastAPI, Streamlit and Plotly.
+
+## Results
+
+Measured on questions with known answers:
+
+| Test | Result | 95% interval |
+|---|---|---|
+| Right source in the first five results | 54 of 55 (simple search: 40 of 55) | 90% to 100% |
+| Statements fully supported by their source | 58 of 65 | 82% to 96% |
+| Declined when the data has no answer | 13 of 14 | 69% to 99% |
+| Counting questions right | 20 of 20 | 84% to 100% |
+
+The tests are small, and a stronger model judged the written answers, not a person. [Search](#load-data), [counting](#counts-and-trends) and [answer quality](#answer-quality) are explained below.
+
+Complaints are unverified owner reports, and their number depends on sales, age and publicity, so they are not failure rates. This project is not connected to NHTSA or the manufacturers. More about the data is in the [data check](docs/data-check.md).
 
 ## Setup
 
@@ -78,7 +135,7 @@ uv run autointel app
 
 Then open <http://localhost:8501>. **Ask** answers a question and shows the exact quotes and sources, or how a number was counted. **Overview** shows complaints over time and by component, filtered by make, model, model year and component. **Test results** shows the saved test runs with 95% intervals, speed, cost and every failure. The API runs on port 8000, with its description at `/docs`.
 
-The vehicle photos come from Wikimedia Commons and keep their own licences, listed with their authors in [photos.yaml](src/autointel/ui/static/photos.yaml).
+The vehicle photos come from Wikimedia Commons and keep their own licences, listed with their authors in [photos.yaml](src/autointel/ui/static/photos.yaml). This includes the photos visible in the screenshots above.
 
 Both parts accept connections from this computer only, because there is no login. `config/app.yaml` limits the question length, the questions per minute and the OpenAI cost per day. The charts need no OpenAI key. Restart the app after `ingest` or `index`.
 
