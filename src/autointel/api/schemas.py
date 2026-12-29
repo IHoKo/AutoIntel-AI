@@ -69,6 +69,102 @@ class Components(Dated):
     components: list[Count]
 
 
+class Estimate(BaseModel):
+    count: int
+    total: int
+    # A 95% interval for the share.
+    low: float
+    high: float
+
+    @property
+    def share(self) -> float:
+        return self.count / self.total if self.total else 0.0
+
+
+class Timing(BaseModel):
+    typical: float
+    # 95% of questions were faster.
+    slow: float
+
+
+class SearchMethod(BaseModel):
+    name: str
+    top_5: Estimate
+    top_10: Estimate
+    reciprocal_rank: float
+    timing: Timing
+
+
+class Gain(BaseModel):
+    """Change in the top 5 share from one method to the next."""
+
+    before: str
+    after: str
+    change: float
+    low: float
+    high: float
+
+
+class SearchPosition(BaseModel):
+    question: str
+    kind: str
+    ranks: dict[str, int | None]
+
+
+class SearchQuality(BaseModel):
+    measured_at: datetime
+    methods: list[SearchMethod]
+    gains: list[Gain]
+    questions: list[SearchPosition]
+
+
+class Doubt(BaseModel):
+    """A claim the judge did not fully accept."""
+
+    question: str
+    claim: str
+    verdict: str
+    reason: str
+
+
+class AnswerQuality(BaseModel):
+    measured_at: datetime
+    questions: int
+    failed: int
+    writer: str
+    judge: str
+    judge_right: int
+    judge_checked: int
+    answered: Estimate
+    declined: Estimate
+    supported: Estimate
+    partly: int
+    unsupported: int
+    facts: Estimate
+    doubts: list[Doubt]
+    missing_facts: list[tuple[str, str]]
+    wrongly_answered: list[str]
+    wrongly_declined: list[str]
+    timing: Timing
+    cost_per_question: float
+
+
+class CountQuality(BaseModel):
+    measured_at: datetime
+    model: str
+    right: Estimate
+    # Question and what went wrong.
+    wrong: list[tuple[str, str]]
+
+
+class Evaluations(BaseModel):
+    """None means that this test has no saved run."""
+
+    search: SearchQuality | None
+    answers: AnswerQuality | None
+    counts: CountQuality | None
+
+
 class Question(BaseModel):
     question: str
 

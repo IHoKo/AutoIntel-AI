@@ -25,6 +25,7 @@ class Answer(NamedTuple):
     rejected_quotes: int
     model: str
     cost_usd: float
+    seconds: float = 0.0
 
     def only_owners(self, claim: Claim) -> bool:
         """Tell whether a claim rests on complaints alone, which nobody has verified."""
@@ -79,6 +80,7 @@ def complete(
         rejected_quotes=checked.rejected_quotes,
         model=model,
         cost_usd=cost,
+        seconds=reply.latency_ms / 1000,
     )
 
 

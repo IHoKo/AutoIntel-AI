@@ -1,0 +1,107 @@
+{
+ "measured_at": "2026-12-29T01:21:31.148468Z",
+ "model": "gpt-6-luna",
+ "prompt": "route_v1",
+ "questions": [
+  {
+   "question": "How many complaints has NHTSA received about the 2022 Maverick?",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "Total Toyota recalls since the start of 2024",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "How many people were injured according to Highlander complaints?",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "Count the 2021 Bronco complaints that contain the word roof",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "What are the most common problem areas on the 2022 Tundra?",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "Is the number of engine complaints about the Silverado 1500 rising or falling?",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "Which Chevrolet model gets the most complaints?",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "How many steering complaints are there for the 2023 F-150?",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "Break down Corolla Cross complaints by model year",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "How many technical bulletins and other manufacturer communications exist for the 2024 Equinox EV?",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "What percentage of 2021 RAV4 complaints are about the fuel system?",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "Did Ford, Toyota or Chevrolet get more complaints in 2026?",
+   "expect": "count",
+   "problem": ""
+  },
+  {
+   "question": "How many recalls does the 2023 Hyundai Tucson have?",
+   "expect": "refuse",
+   "problem": ""
+  },
+  {
+   "question": "How many Tahoe complaints were for vehicles with under 5,000 miles?",
+   "expect": "refuse",
+   "problem": ""
+  },
+  {
+   "question": "Compare complaint numbers for the 2022 RAV4 and the 2022 Honda CR-V",
+   "expect": "refuse",
+   "problem": ""
+  },
+  {
+   "question": "What is the complaint rate per 1,000 vehicles sold for the 2022 F-150?",
+   "expect": "refuse",
+   "problem": ""
+  },
+  {
+   "question": "How many miles does the special coverage last on the 2021 Trailblazer?",
+   "expect": "text",
+   "problem": ""
+  },
+  {
+   "question": "How many times did an owner have the Explorer transmission replaced?",
+   "expect": "text",
+   "problem": ""
+  },
+  {
+   "question": "What is the most dangerous problem with the Bolt battery?",
+   "expect": "text",
+   "problem": ""
+  },
+  {
+   "question": "How does Ford fix a flickering SYNC 3 screen?",
+   "expect": "text",
+   "problem": ""
+  }
+ ]
+}

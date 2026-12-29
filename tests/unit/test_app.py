@@ -1,13 +1,16 @@
 from datetime import date
+from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from autointel.api import schemas
 from autointel.api.limits import RateLimit
+from autointel.api.quality import load_quality
 from autointel.ui import charts, client
 from autointel.ui.text import export, plain
 
+ROOT = Path(__file__).parents[2]
 DAY = date(2024, 3, 15)
 SOURCE = schemas.Source(
     number=2, title="Recall 24V001", date=DAY, page=4, url="https://example.com/a.pdf",
@@ -41,6 +44,7 @@ class FakeApi:
         self.filters: list[dict[str, object]] = []
         self.answer: schemas.Answer = WRITTEN
         self.complaints = 5
+        self.evaluations = load_quality(ROOT / "evaluation/results")
         monkeypatch.setattr(client, "get", self.get)
         monkeypatch.setattr(client, "ask", self.ask)
 
@@ -52,6 +56,8 @@ class FakeApi:
     def get(self, schema: type, path: str, **filters: object) -> object:
         if schema is schemas.Scope:
             return SCOPE
+        if schema is schemas.Evaluations:
+            return self.evaluations
         if schema is schemas.Freshness:
             return schemas.Freshness(data_through=DAY, sources=[])
         self.filters.append(filters)
@@ -132,9 +138,22 @@ def test_overview_without_complaints(api: FakeApi) -> None:
     assert not page.exception and "no complaints" in page.info[0].value
 
 
+def test_results_page_shows_scores_and_failures(api: FakeApi) -> None:
+    page = open_page("quality")
+    assert not page.exception
+    assert [m.label for m in page.metric][-1] == "Counts right"
+    assert any("still gets wrong" in e.label for e in page.expander)
+
+
+def test_results_page_without_runs(api: FakeApi, tmp_path: Path) -> None:
+    api.evaluations = load_quality(tmp_path)
+    page = open_page("quality")
+    assert not page.exception and "no saved test runs" in page.info[0].value
+
+
 def test_pages_explain_a_stopped_server(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AUTOINTEL_API_URL", "http://127.0.0.1:1")
-    for name in ("ask", "overview"):
+    for name in ("ask", "overview", "quality"):
         assert "not running" in open_page(name).error[0].value
 
 

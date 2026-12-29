@@ -1,7 +1,5 @@
 """Command-line entry point."""
 
-import json
-import time
 from collections.abc import Callable
 from datetime import datetime
 from enum import StrEnum
@@ -38,6 +36,7 @@ from autointel.documents.fetch import fetch_documents
 from autointel.documents.parse import parse_documents
 from autointel.documents.revisions import update_superseded
 from autointel.evaluation import answers as answer_checks
+from autointel.evaluation import results
 from autointel.evaluation.counts import CountQuestion
 from autointel.evaluation.counts import compare as compare_count
 from autointel.evaluation.search import CachedEmbedder, load_questions, rank_all, summarise
@@ -212,12 +211,10 @@ def evaluate_search(
             "hybrid": partial(open_hybrid(settings, conn, cached, config, False).search, limit=10),
             "reranked": partial(open_hybrid(settings, conn, cached, config, True).search, limit=10),
         }
-        ranks = {}
+        ranks, times = {}, {}
         for name, method in methods.items():
-            started = time.monotonic()
-            ranks[name] = rank_all(conn, questions, method)
-            seconds = (time.monotonic() - started) / len(questions)
-            typer.echo(f"{name}: {seconds:.2f} s per question")
+            ranks[name], times[name] = rank_all(conn, questions, method)
+            typer.echo(f"{name}: {sum(times[name]) / len(questions):.2f} s per question")
     for name, found in ranks.items():
         groups = [("all", found)]
         for kind in sorted({q.kind for q in questions}):
@@ -235,6 +232,17 @@ def evaluate_search(
     )
     for question, *positions in zip(questions, *ranks.values(), strict=True):
         typer.echo("".join(f"{p or '-':>4}" for p in positions) + f"  {question.question}")
+    if split == "test":
+        rows = [
+            results.SearchQuestion(
+                question=q.question, kind=q.kind, ranks={name: ranks[name][i] for name in ranks}
+            )
+            for i, q in enumerate(questions)
+        ]
+        path = results.save(
+            settings.results_dir, "search", results.SearchRun(questions=rows, seconds=times)
+        )
+        typer.echo(f"saved in {path}")
 
 
 def show(result: Answer) -> None:
@@ -319,7 +327,7 @@ def evaluate_counts(
         for q in answer_checks.load(settings.evaluation_dir / "counts.yaml", CountQuestion)
         if q.split == split
     ]
-    right = 0
+    checks = []
     with connect(settings) as conn:
         for item in questions:
             try:
@@ -330,11 +338,17 @@ def evaluate_counts(
                 problem = str(error)
             else:
                 problem = compare_count(conn, item, request)
-            right += not problem
+            checks.append(
+                results.CountCheck(question=item.question, expect=item.expect, problem=problem)
+            )
             typer.echo(f"{'ok   ' if not problem else 'WRONG'} {item.expect:6} {item.question}")
             if problem:
                 typer.echo(f"      {problem}")
-    typer.echo(f"{right} of {len(questions)} right")
+    typer.echo(f"{sum(not c.problem for c in checks)} of {len(checks)} right")
+    if split == "test":
+        config = load_answering_config(settings.config_dir / "answering.yaml")
+        counted = results.CountRun(model=config.model, prompt=config.route_prompt, questions=checks)
+        typer.echo(f"saved in {results.save(settings.results_dir, 'counts', counted)}")
 
 
 @app.command()
@@ -413,20 +427,26 @@ def evaluate_answers() -> None:
                 conn, writer, config, prompt(config.prompt), found, judging.workers
             )
         )
-        results = answer_checks.assess(questions, written, judge)
+        assessed = answer_checks.assess(questions, written, judge)
 
-    folder = settings.data_dir / "evaluation"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"answers-{datetime.now():%Y%m%d-%H%M%S}.json"
-    content = {
-        "writer": config.model, "prompt": config.prompt, "judge": judging.judge_model,
-        "judge_prompt": judging.judge_prompt, "results": [r.model_dump() for r in results],
-    }  # fmt: skip
-    path.write_text(json.dumps(content, indent=1, ensure_ascii=False), encoding="utf-8")
-    for name, (count, total) in answer_checks.summarise(results)._asdict().items():
+    done = [a for a in written if isinstance(a, Answer)]
+    outcome = results.AnswerRun(
+        writer=config.model,
+        prompt=config.prompt,
+        judge=judging.judge_model,
+        judge_prompt=judging.judge_prompt,
+        judge_right=right,
+        judge_checked=len(checked),
+        writer_cost_usd=sum(a.cost_usd for a in done),
+        judge_cost_usd=judge.cost,
+        seconds=[a.seconds for a in done],
+        results=results.without_passages(assessed),
+    )
+    path = results.save(settings.results_dir, "answers", outcome)
+    for name, (count, total) in answer_checks.summarise(assessed)._asdict().items():
         typer.echo(f"{name:12} {count:3} of {total:3} ({count / max(total, 1):.0%})")
-    cost = judge.cost + sum(a.cost_usd for a in written if isinstance(a, Answer))
-    typer.echo(f"about ${cost:.3f}, details in {path}")
+    cost = outcome.judge_cost_usd + outcome.writer_cost_usd
+    typer.echo(f"about ${cost:.3f}, saved in {path}")
 
 
 @app.command(name="app")

@@ -21,6 +21,7 @@ from autointel.answering.baseline import AnswerError
 from autointel.api import schemas
 from autointel.api.limits import RateLimit
 from autointel.api.present import counted, written
+from autointel.api.quality import load_quality
 from autointel.assistant import Assistant, MissingKey
 from autointel.core.settings import AppConfig, Settings, load_app_config
 from autointel.llm.calls import spent_today
@@ -258,6 +259,10 @@ def create_app(
                 for row in result.rows
             ],
         )
+
+    @app.get("/v1/evaluations")
+    def evaluations() -> schemas.Evaluations:
+        return load_quality(settings.results_dir)
 
     @app.post("/v1/ask")
     def ask(conn: Conn, body: schemas.Question) -> schemas.Answer:

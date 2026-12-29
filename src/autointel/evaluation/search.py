@@ -1,5 +1,6 @@
 """Score search results against a small set of questions with known answers."""
 
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, NamedTuple, Self
@@ -106,5 +107,13 @@ def summarise(ranks: list[int | None]) -> Score:
 
 def rank_all(
     conn: Connection, questions: list[Question], search: Callable[[str], list[Hit]]
-) -> list[int | None]:
-    return [first_relevant(search(q.question), relevant_keys(conn, q)) for q in questions]
+) -> tuple[list[int | None], list[float]]:
+    """Return the position of the first correct source, and the seconds each search took."""
+    ranks, seconds = [], []
+    for question in questions:
+        correct = relevant_keys(conn, question)
+        started = time.perf_counter()
+        hits = search(question.question)
+        seconds.append(time.perf_counter() - started)
+        ranks.append(first_relevant(hits, correct))
+    return ranks, seconds

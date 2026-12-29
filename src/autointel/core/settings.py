@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     config_dir: Path = Path("config")
     evaluation_dir: Path = Path("evaluation")
+    results_dir: Path = Path("evaluation/results")
     prompt_dir: Path = Path("prompts")
 
 

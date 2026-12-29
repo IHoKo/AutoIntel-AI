@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from autointel.api.schemas import Count
+from autointel.api.schemas import Count, Estimate
 from autointel.ui.text import name
 
 
@@ -149,3 +149,43 @@ def table(rows: list[Count], heading: str, unfinished: str | None = None) -> Non
         frame["Share"] = [f"{row.share:.1%}" for row in rows]
     with st.expander("Show as a table"):
         st.dataframe(frame, hide_index=True)
+
+
+def ranges(rows: list[tuple[str, Estimate]], c: Colours) -> go.Figure:
+    """A dot for each score, with a line for how far it could be off."""
+    figure = _figure(c, 56 * len(rows) + 40)
+    shares = [estimate.share for _, estimate in rows]
+    figure.add_scatter(
+        x=shares,
+        y=[label for label, _ in rows],
+        mode="markers+text",
+        marker={"color": c.series, "size": 11, "line": {"color": c.surface, "width": 2}},
+        error_x={
+            "type": "data",
+            "symmetric": False,
+            "array": [max(e.high - e.share, 0) for _, e in rows],
+            "arrayminus": [max(e.share - e.low, 0) for _, e in rows],
+            "color": c.series,
+            "thickness": 2,
+            "width": 0,
+        },
+        text=[f"{share:.0%}" for share in shares],
+        textposition="top center",
+        textfont={"color": c.ink},
+        cliponaxis=False,
+        customdata=[[e.count, e.total, e.low, e.high] for _, e in rows],
+        hovertemplate=(
+            "%{y}<br><b>%{customdata[0]} of %{customdata[1]}</b><br>"
+            "likely between %{customdata[2]:.0%} and %{customdata[3]:.0%}<extra></extra>"
+        ),
+    )
+    figure.update_layout(margin_r=24)
+    figure.update_xaxes(
+        range=[0, 1.0], tickformat=".0%", tickvals=[0, 0.5, 1], tickangle=0,
+        gridcolor=c.grid, zeroline=False, automargin=True,
+    )  # fmt: skip
+    figure.update_yaxes(
+        range=[len(rows) - 0.5, -0.6], showgrid=False, ticks="", ticklabelstandoff=8,
+        automargin=True,
+    )  # fmt: skip
+    return figure
