@@ -1,0 +1,1 @@
+"""Searchable passages and retrieval."""

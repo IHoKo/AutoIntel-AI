@@ -1,0 +1,12 @@
+# NHTSA model spellings that mean the same vehicle: make -> {raw name: canonical name}.
+# A leading "redundant " is removed by the loader before this lookup.
+# Only clear duplicates belong here. Trims, hybrids and chassis variants stay separate.
+CHEVROLET:
+  SILVERADO 2500 HD: SILVERADO 2500
+  SILVERADO 3500 HD: SILVERADO 3500
+FORD:
+  F-150 LIGHTNING: F-150 LIGHTNING BEV
+  F53: F-53
+  MACH E: MUSTANG MACH E
+TOYOTA:
+  GR SUPRA: SUPRA

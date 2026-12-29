@@ -1,0 +1,14 @@
+# One search, then one answer from the passages found.
+passages: 8
+# The baseline is a fixed comparison point, so leave this unchanged.
+baseline_passages: 5
+prompt: answer_v1
+# Decides whether a question needs counting, and which count.
+route_prompt: route_v1
+model: gpt-6-luna
+reasoning_effort: low
+# Includes reasoning tokens. A longer answer is stopped and reported as a failure.
+max_output_tokens: 4000
+# US dollars per million tokens, from OpenAI's pricing page on 2026-12-28.
+input_price: 0.10
+output_price: 0.50

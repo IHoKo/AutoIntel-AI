@@ -1,0 +1,5 @@
+# Limits that protect the OpenAI bill. Charts cost nothing and are not limited.
+# Counts every recorded model call since midnight UTC, including evaluation runs.
+daily_budget_usd: 0.50
+questions_per_minute: 10
+max_question_chars: 500

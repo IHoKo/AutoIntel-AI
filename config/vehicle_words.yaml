@@ -1,0 +1,21 @@
+# How people write vehicle names in questions, on top of the model names in the database.
+
+# Said instead of the official name.
+aliases:
+  CHEVY: CHEVROLET
+  MACH E: MUSTANG MACH E
+  SUPER DUTY: F SERIES SUPER DUTY
+  LIGHTNING: F-150 LIGHTNING BEV
+  F-150 LIGHTNING: F-150 LIGHTNING BEV
+
+# A name covers its variants, so "Escape" includes the Escape Hybrid. These are not models themselves.
+families: [SILVERADO, BOLT, BRIGHTDROP, LOW CAB FORWARD]
+groups:
+  F SERIES SUPER DUTY: [F-250, F-250 SD, F-350, F-350 SD, F-450 SD, F-550 SD, F-600 SD]
+
+# Different vehicles that only share the start of a name, so "Bronco" does not include them.
+separate: [BRONCO SPORT, COROLLA CROSS, CROWN SIGNIA, TRANSIT CONNECT, MUSTANG MACH E,
+  F-150 LIGHTNING BEV, BLAZER EV, EQUINOX EV, SILVERADO EV]
+
+# Also ordinary words or numbers. Counted only after a make or model year, or when capitalised.
+ordinary: [BOLT, EDGE, ESCAPE, SPARK, TRANSIT, CROWN, EXPRESS, RANGER, LIGHTNING, GT]

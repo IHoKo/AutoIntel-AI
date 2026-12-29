@@ -1,0 +1,31 @@
+[browser]
+gatherUsageStats = false
+
+[server]
+address = "127.0.0.1"
+headless = true
+enableStaticServing = true
+
+[client]
+toolbarMode = "minimal"
+# Details go to the terminal, not to the page.
+showErrorDetails = "none"
+
+[theme]
+baseRadius = "large"
+font = "system-ui, -apple-system, 'Segoe UI', sans-serif"
+headingFontSizes = ["2rem", "1.5rem", "1.2rem", "1.1rem", "1rem", "1rem"]
+
+[theme.light]
+primaryColor = "#1b64be"
+backgroundColor = "#f9f9f9"
+secondaryBackgroundColor = "#efefef"
+textColor = "#191919"
+borderColor = "#e7e7e7"
+
+[theme.dark]
+primaryColor = "#338ced"
+backgroundColor = "#0b0b0b"
+secondaryBackgroundColor = "#252525"
+textColor = "#efefef"
+borderColor = "#303030"

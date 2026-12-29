@@ -1,0 +1,11 @@
+# Which manufacturer communications are downloaded as PDFs.
+# Number of current bulletins. Superseded ones already downloaded are kept but not counted.
+target: 500
+# Models with fewer complaints than this are skipped, because few questions will concern them.
+min_model_complaints: 50
+seed: 42
+# Politeness limits for static.nhtsa.gov.
+requests_per_second: 5
+workers: 4
+max_megabytes: 50
+max_pages: 500
