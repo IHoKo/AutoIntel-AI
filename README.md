@@ -78,6 +78,8 @@ uv run autointel app
 
 Then open <http://localhost:8501>. **Ask** answers a question and shows the exact quotes and sources, or how a number was counted. **Overview** shows complaints over time and by component, filtered by make, model, model year and component. **Test results** shows the saved test runs with 95% intervals, speed, cost and every failure. The API runs on port 8000, with its description at `/docs`.
 
+The vehicle photos come from Wikimedia Commons and keep their own licences, listed with their authors in [photos.yaml](src/autointel/ui/static/photos.yaml).
+
 Both parts accept connections from this computer only, because there is no login. `config/app.yaml` limits the question length, the questions per minute and the OpenAI cost per day. The charts need no OpenAI key. Restart the app after `ingest` or `index`.
 
 ## Checks

@@ -6,7 +6,7 @@ import streamlit as st
 
 from autointel.analytics.metrics import PERIODS
 from autointel.api import schemas
-from autointel.ui import charts, client
+from autointel.ui import charts, client, look, photos
 from autointel.ui.text import LIMITS, export, heading, plain
 
 EXAMPLES = (
@@ -15,6 +15,7 @@ EXAMPLES = (
     "What do owners say about 2022 Toyota Tundra engine failures?",
 )
 MAX_BARS = 15
+POPULAR = 8
 
 
 class Turn(NamedTuple):
@@ -119,7 +120,6 @@ def show_turn(turn: Turn, key: str) -> None:
 
 
 def page() -> None:
-    st.title("Ask about a vehicle", anchor=False)
     try:
         scope = client.get(schemas.Scope, "/v1/metadata/scope")
     except client.ApiError as error:
@@ -127,18 +127,28 @@ def page() -> None:
         return
     makes = sorted({vehicle.make.title() for vehicle in scope.vehicles})
     years = [year for vehicle in scope.vehicles for year in vehicle.years]
-    st.markdown(
-        f"Covers {', '.join(makes[:-1])} and {makes[-1]}, model years {min(years)} to"
-        f" {max(years)}. Each question is answered on its own, so name the vehicle every time."
-    )
     turns: list[Turn] = st.session_state.setdefault("turns", [])
-    asked = st.chat_input(
-        "Ask about a problem, a repair or a number", max_chars=scope.max_question_chars
+    look.banner(
+        "What do owners, recalls and repair bulletins say?",
+        f"Ask about {', '.join(makes[:-1])} or {makes[-1]} vehicles, model years {min(years)} to"
+        f" {max(years)}. Every answer shows its sources.",
+        height=150 if turns else 300,
+    )
+    # Inside a container the box sits under the banner. Later it is fixed to the bottom, which also
+    # keeps the page scrolled to the newest answer.
+    place = st if turns else st.container()
+    asked = place.chat_input(
+        "Name a vehicle and ask about a problem, a repair or a number",
+        max_chars=scope.max_question_chars,
     )
     if not turns and not asked:
-        for example in EXAMPLES:
-            if st.button(example, icon=":material/chat:"):
+        st.subheader("Try a question", anchor=False)
+        for column, example in zip(st.columns(len(EXAMPLES)), EXAMPLES, strict=True):
+            if column.button(example, icon=":material/chat:", width="stretch", wrap=True):
                 asked = example
+        st.subheader("Or look at a popular vehicle", anchor=False)
+        if look.gallery(photos.vehicles()[:POPULAR]):
+            st.switch_page(st.session_state["overview"])
     for number, turn in enumerate(turns):
         show_turn(turn, str(number))
     if asked and asked.strip():
@@ -151,6 +161,7 @@ def page() -> None:
         # Draw again from the start, so the examples go away.
         st.rerun()
     st.caption(
-        f"NHTSA data through {scope.data_through}. {LIMITS} Answers are written by a language"
+        f"Each question is answered on its own, so name the vehicle every time. NHTSA data"
+        f" through {scope.data_through}. {LIMITS} Answers are written by a language"
         " model and can be wrong. Questions are sent to OpenAI."
     )

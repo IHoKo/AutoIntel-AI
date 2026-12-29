@@ -3,10 +3,11 @@
 import streamlit as st
 
 from autointel.api import schemas
-from autointel.ui import charts, client
+from autointel.ui import charts, client, look, photos
 from autointel.ui.text import LIMITS, name, plain
 
 TOP_COMPONENTS = 12
+GALLERY = 4
 
 Choice = dict[str, str | int | None]
 
@@ -52,21 +53,32 @@ def loaded(number: int | None) -> str:
     return "Not loaded" if number is None else f"{number:,}"
 
 
-def show_totals(totals: schemas.Totals) -> None:
-    columns = st.columns([1.6, 1, 1, 1, 1], vertical_alignment="bottom")
-    columns[0].html(
-        '<div style="font-size:.875rem;opacity:.75">Complaints</div>'
-        f'<div style="font-size:3.25rem;font-weight:600;line-height:1.1">{totals.complaints:,}'
-        "</div>"
-    )
-    columns[1].metric("Report a crash", f"{totals.crashes:,}")
-    columns[2].metric("Report a fire", f"{totals.fires:,}")
-    columns[3].metric("Recalls", loaded(totals.recalls))
-    columns[4].metric("Investigations", loaded(totals.investigations))
+def show_totals(totals: schemas.Totals, photo: photos.Photo | None) -> None:
+    others = [
+        ("Report a crash", f"{totals.crashes:,}"),
+        ("Report a fire", f"{totals.fires:,}"),
+        ("Recalls", loaded(totals.recalls)),
+        ("Investigations", loaded(totals.investigations)),
+    ]
+    if photo is None:
+        columns = st.columns([1.4, 1, 1, 1, 1], vertical_alignment="center")
+        with columns[0]:
+            look.big_number("Complaints", f"{totals.complaints:,}")
+        places = columns[1:]
+    else:
+        left, right = st.columns([1.1, 1], gap="large", vertical_alignment="center")
+        with left:
+            look.portrait(photo)
+        with right:
+            st.subheader(photo.name, anchor=False)
+            look.big_number("Complaints", f"{totals.complaints:,}")
+            places = [*st.columns(2), *st.columns(2)]
+    for place, (label, value) in zip(places, others, strict=True):
+        place.metric(label, value, border=True)
 
 
 def show_trend(trend: schemas.Trend) -> None:
-    with st.container(border=True):
+    with st.container(border=True, key="card-trend"):
         st.subheader("Complaints received per month", anchor=False)
         for line in trend.summary:
             if line.startswith("Unusual:"):
@@ -79,7 +91,7 @@ def show_trend(trend: schemas.Trend) -> None:
 
 
 def show_components(parts: schemas.Components, system: str | None) -> None:
-    with st.container(border=True):
+    with st.container(border=True, key="card-parts"):
         st.subheader("Which parts the complaints are about", anchor=False)
         st.caption(
             f"Share of the {parts.total:,} complaints for the chosen vehicles. One complaint can"
@@ -97,7 +109,10 @@ def show_components(parts: schemas.Components, system: str | None) -> None:
 
 
 def page() -> None:
-    st.title("Overview", anchor=False)
+    look.banner(
+        "Complaints at a glance",
+        "What owners report to NHTSA, over time and by part. Choose a vehicle to look closer.",
+    )
     try:
         scope = client.get(schemas.Scope, "/v1/metadata/scope")
     except client.ApiError as error:
@@ -113,7 +128,10 @@ def page() -> None:
     except client.ApiError as error:
         st.error(str(error))
         return
-    show_totals(totals)
+    make, model = choice["make"], choice["model"]
+    show_totals(totals, photos.find(str(make), str(model)) if model else None)
+    if not model and (cars := photos.vehicles(str(make) if make else None)):
+        look.gallery(cars[:GALLERY])
     if totals.complaints:
         show_trend(trend)
         system = choice["system"]

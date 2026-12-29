@@ -1,0 +1,143 @@
+# Photos from Wikimedia Commons, most reported vehicles first. All were cropped and made smaller, and
+# the licence plate of the Mustang Mach-E was blurred. They keep the licence listed here, which is
+# separate from the licence of the code.
+- file: banner.jpg
+  name: Road through Monument Valley, Utah
+  year: null
+  make: ''
+  models: []
+  author: G. Lamar
+  license: CC BY 2.0
+  license_url: https://creativecommons.org/licenses/by/2.0
+  source: https://commons.wikimedia.org/wiki/File:Vanishing_Point_To_the_Sun_(50241488491).jpg
+- file: chevrolet-silverado.jpg
+  name: Chevrolet Silverado 1500
+  year: 2019
+  make: CHEVROLET
+  models:
+  - SILVERADO 1500
+  author: Bull-Doser
+  license: Public domain
+  license_url: ''
+  source: https://commons.wikimedia.org/wiki/File:%2719_Chevrolet_Silverado_1500_Crew_Cab_@_Francos_2019.jpg
+- file: ford-f-150.jpg
+  name: Ford F-150
+  year: 2021
+  make: FORD
+  models:
+  - F-150
+  - F-150 HYBRID
+  author: Kevauto
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2021_Ford_F-150_SuperCrew,_front_4.28.21.jpg
+- file: ford-bronco-sport.jpg
+  name: Ford Bronco Sport
+  year: 2021
+  make: FORD
+  models:
+  - BRONCO SPORT
+  author: Elise240SX
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2021_Ford_Bronco_Sport_Big_Bend_in_Oxford_White,_front_left,_2025-04-25.jpg
+- file: toyota-tundra.jpg
+  name: Toyota Tundra
+  year: 2022
+  make: TOYOTA
+  models:
+  - TUNDRA
+  author: Mr.choppers
+  license: CC BY-SA 3.0
+  license_url: https://creativecommons.org/licenses/by-sa/3.0
+  source: https://commons.wikimedia.org/wiki/File:2022_Toyota_Tundra_1794_Edition_TRD_Crew_Cab_4X4_in_Celestial_Silver,_front_left.jpg
+- file: toyota-highlander.jpg
+  name: Toyota Highlander
+  year: 2020
+  make: TOYOTA
+  models:
+  - HIGHLANDER
+  author: Kevauto
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2020_Toyota_Highlander_XLE_AWD,_front.jpg
+- file: chevrolet-tahoe.jpg
+  name: Chevrolet Tahoe
+  year: 2022
+  make: CHEVROLET
+  models:
+  - TAHOE
+  author: Kevauto
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2022_Chevrolet_Tahoe_RST,_front_3.7.22.jpg
+- file: ford-bronco.jpg
+  name: Ford Bronco
+  year: 2021
+  make: FORD
+  models:
+  - BRONCO
+  author: Elise240SX
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2021_Ford_Bronco_Outer_Banks,_Front_Right,_10-10-2021.jpg
+- file: ford-explorer.jpg
+  name: Ford Explorer
+  year: 2020
+  make: FORD
+  models:
+  - EXPLORER
+  author: Kevauto
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2020_Ford_Explorer_XLT_(2),_front_9.7.20.jpg
+- file: toyota-rav4.jpg
+  name: Toyota RAV4
+  year: 2019
+  make: TOYOTA
+  models:
+  - RAV4
+  author: Kevauto
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2019_Toyota_RAV4_XLE_AWD_front_red_3.20.19.jpg
+- file: ford-escape.jpg
+  name: Ford Escape
+  year: 2020
+  make: FORD
+  models:
+  - ESCAPE
+  author: Elise240SX
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2020_Ford_Escape_S_in_Magnetic_Metallic,_front_right,_2025-09-07.jpg
+- file: chevrolet-equinox.jpg
+  name: Chevrolet Equinox
+  year: 2018
+  make: CHEVROLET
+  models:
+  - EQUINOX
+  author: Kevauto
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2018_Chevrolet_Equinox_front_1.22.19.jpg
+- file: ford-mustang-mach-e.jpg
+  name: Ford Mustang Mach-E
+  year: 2022
+  make: FORD
+  models:
+  - MUSTANG MACH E
+  author: Calreyn88
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2022_Ford_Mustang_Mach-E_Performance_Extended_Range.jpg
+- file: toyota-tacoma.jpg
+  name: Toyota Tacoma
+  year: 2024
+  make: TOYOTA
+  models:
+  - TACOMA
+  author: Deathpallie325
+  license: CC BY-SA 4.0
+  license_url: https://creativecommons.org/licenses/by-sa/4.0
+  source: https://commons.wikimedia.org/wiki/File:2024_Toyota_Tacoma_TRD_Sport_front_view.jpg

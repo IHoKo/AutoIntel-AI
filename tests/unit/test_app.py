@@ -7,7 +7,7 @@ from streamlit.testing.v1 import AppTest
 from autointel.api import schemas
 from autointel.api.limits import RateLimit
 from autointel.api.quality import load_quality
-from autointel.ui import charts, client
+from autointel.ui import charts, client, photos
 from autointel.ui.text import export, plain
 
 ROOT = Path(__file__).parents[2]
@@ -44,6 +44,7 @@ class FakeApi:
         self.filters: list[dict[str, object]] = []
         self.answer: schemas.Answer = WRITTEN
         self.complaints = 5
+        self.scope = SCOPE
         self.evaluations = load_quality(ROOT / "evaluation/results")
         monkeypatch.setattr(client, "get", self.get)
         monkeypatch.setattr(client, "ask", self.ask)
@@ -55,7 +56,7 @@ class FakeApi:
 
     def get(self, schema: type, path: str, **filters: object) -> object:
         if schema is schemas.Scope:
-            return SCOPE
+            return self.scope
         if schema is schemas.Evaluations:
             return self.evaluations
         if schema is schemas.Freshness:
@@ -130,6 +131,29 @@ def test_overview_sends_its_filters(api: FakeApi) -> None:
     }  # fmt: skip
     page.selectbox(key="make").set_value("TOYOTA").run()
     assert api.filters[-1]["model"] is None
+
+
+def test_car_card_selects_the_vehicle(api: FakeApi) -> None:
+    scope = SCOPE.model_copy(
+        update={"vehicles": [schemas.Model(make="FORD", model="F-150", years=[2021, 2022])]}
+    )
+    api.scope = scope
+    page = open_page("overview")
+    page.button(key="pick-ford-f-150").click().run()
+    assert not page.exception
+    assert (api.filters[-1]["make"], api.filters[-1]["model"]) == ("FORD", "F-150")
+    # The large photo replaces the cards.
+    assert not page.button
+
+
+def test_every_photo_exists_and_is_credited() -> None:
+    listed = photos.load()
+    stored = {path.name for path in photos.FOLDER.glob("*.jpg")}
+    assert {photo.file for photo in listed} == stored
+    assert all(photo.author and photo.license for photo in listed)
+    assert all(photo.source.startswith("https://commons.wikimedia.org/") for photo in listed)
+    assert all(photo.license_url for photo in listed if photo.license.startswith("CC"))
+    assert photos.find("FORD", "F-150 HYBRID") and photos.find("FORD", "TRANSIT") is None
 
 
 def test_overview_without_complaints(api: FakeApi) -> None:

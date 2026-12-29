@@ -3,7 +3,7 @@
 import streamlit as st
 
 from autointel.api import schemas
-from autointel.ui import charts, client
+from autointel.ui import charts, client, look
 from autointel.ui.text import plain
 
 METHODS = {
@@ -37,25 +37,28 @@ def describe_gain(gain: schemas.Gain) -> str:
 
 
 def show_top(results: schemas.Evaluations) -> None:
-    columns = st.columns([1.6, 1, 1, 1], vertical_alignment="bottom")
+    columns = st.columns([1.6, 1, 1, 1], vertical_alignment="center")
     if results.search:
         best = results.search.methods[-1].top_5
-        columns[0].html(
-            '<div style="font-size:.875rem;opacity:.75">Right source in the first five results'
-            "</div>"
-            f'<div style="font-size:3.25rem;font-weight:600;line-height:1.1">{best.share:.0%}</div>'
-        )
+        with columns[0]:
+            look.big_number("Right source in the first five results", f"{best.share:.0%}")
     if answers := results.answers:
-        columns[1].metric("Statements fully supported", f"{answers.supported.share:.0%}")
+        columns[1].metric(
+            "Statements fully supported", f"{answers.supported.share:.0%}", border=True
+        )
         columns[2].metric(
-            "Declined when it should", f"{answers.declined.count} of {answers.declined.total}"
+            "Declined when it should",
+            f"{answers.declined.count} of {answers.declined.total}",
+            border=True,
         )
     if counts := results.counts:
-        columns[3].metric("Counts right", f"{counts.right.count} of {counts.right.total}")
+        columns[3].metric(
+            "Counts right", f"{counts.right.count} of {counts.right.total}", border=True
+        )
 
 
 def show_search(search: schemas.SearchQuality) -> None:
-    with st.container(border=True):
+    with st.container(border=True, key="card-search"):
         st.subheader("Does the search find the right source?", anchor=False)
         st.caption(
             f"Share of {len(search.questions)} questions with a correct source in the first five"
@@ -102,7 +105,7 @@ def show_search(search: schemas.SearchQuality) -> None:
 
 
 def show_answers(answers: schemas.AnswerQuality) -> None:
-    with st.container(border=True):
+    with st.container(border=True, key="card-answers"):
         st.subheader("Are the written answers right?", anchor=False)
         st.caption(
             f"{answers.questions} questions, {answers.declined.total} of which can't be answered"
@@ -172,7 +175,7 @@ def show_answers(answers: schemas.AnswerQuality) -> None:
 
 
 def show_counts(counts: schemas.CountQuality) -> None:
-    with st.container(border=True):
+    with st.container(border=True, key="card-counts"):
         st.subheader("Are the counts right?", anchor=False)
         st.markdown(
             f"**{counts.right.count} of {counts.right.total}** questions gave the same number as"
@@ -187,7 +190,11 @@ def show_counts(counts: schemas.CountQuality) -> None:
 
 
 def page() -> None:
-    st.title("Test results", anchor=False)
+    look.banner(
+        "How often is it right?",
+        "Scores on questions with known answers, with every mistake listed. These are saved runs,"
+        " so opening this page costs nothing.",
+    )
     try:
         results = client.get(schemas.Evaluations, "/v1/evaluations")
     except client.ApiError as error:
@@ -197,10 +204,6 @@ def page() -> None:
     if not runs:
         st.info("There are no saved test runs yet. The README explains how to make one.")
         return
-    st.markdown(
-        "How often the app gets it right, measured on questions with known answers. These are saved"
-        " runs; opening this page costs nothing."
-    )
     show_top(results)
     if results.search:
         show_search(results.search)
