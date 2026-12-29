@@ -4,11 +4,22 @@ from pathlib import Path
 import pytest
 
 from autointel.answering.baseline import AnswerError, answer
+from autointel.answering.draft import Draft
 from autointel.cli import show
-from autointel.core.settings import AnsweringConfig
+from autointel.core.settings import AnsweringConfig, EvaluationConfig
 from autointel.documents.revisions import update_superseded
+from autointel.evaluation.answers import (
+    AnswerQuestion,
+    Judge,
+    JudgeCheck,
+    Judgement,
+    OverBudget,
+    assess,
+    summarise,
+)
+from autointel.evaluation.answers import load as load_file
 from autointel.ingestion.sources import COMMUNICATIONS
-from autointel.llm.writer import Draft, Outcome, Reply
+from autointel.llm.structured import Outcome, Reply
 from autointel.retrieval.dense import Hit
 from autointel.retrieval.sources import describe
 from autointel.storage.db import Connection
@@ -30,7 +41,7 @@ class FakeWriter:
         self.quote = quote
         self.content = ""
 
-    def write(self, instructions: str, content: str) -> Reply:
+    def ask(self, instructions: str, content: str) -> Reply[Draft]:
         self.content = content
         evidence = [{"passage": 1, "quote": self.quote}]
         claims = [{"text": "Replace it.", "evidence": evidence}]
@@ -92,3 +103,68 @@ def test_every_source_type_can_be_described(conn: Connection) -> None:
     for kind in ("document", "communication", "recall", "investigation", "complaint"):
         with pytest.raises(LookupError):
             describe(conn, HIT._replace(source_type=kind, source_key="7"))
+
+
+class FakeJudge:
+    model = "fake"
+
+    def __init__(self, verdicts: int = 1) -> None:
+        self.verdicts = verdicts
+        self.asked: list[dict[str, list[dict[str, object]]]] = []
+
+    def ask(self, instructions: str, content: str) -> Reply[Judgement]:
+        self.asked.append(json.loads(content))
+        claims = [
+            {"claim": n, "reason": "", "verdict": "partly"} for n in range(1, self.verdicts + 1)
+        ]
+        facts = [{"fact": f["fact"], "stated": True} for f in self.asked[-1]["facts"]]
+        judgement = Judgement.model_validate({"claims": claims, "facts": facts})
+        return Reply("ok", judgement, 1000, 100, 5)
+
+
+JUDGING = EvaluationConfig(
+    judge_model="fake", judge_prompt="judge_v1", reasoning_effort="low", max_output_tokens=100,
+    input_price=1, output_price=10, workers=1, max_cost=0.003,
+)  # fmt: skip
+QUESTIONS = [
+    AnswerQuestion(question="How?", expect="answer", facts=["Replace it"], sources=["1"]),
+    AnswerQuestion(question="Why?", expect="decline"),
+]
+
+
+def test_answers_are_judged_against_the_full_passage(stored: Connection) -> None:
+    good = answer(stored, FakeWriter("Replace the brake booster"), "?", [HIT], CONFIG, "rules")
+    none = answer(stored, FakeWriter("not in the text"), "?", [HIT], CONFIG, "rules")
+    model = FakeJudge()
+    results = assess(QUESTIONS, [good, none], Judge(stored, model, JUDGING, "rules"))
+    assert len(model.asked) == 1
+    evidence = model.asked[0]["claims"][0]["evidence"]
+    assert isinstance(evidence, list) and evidence[0]["text"] == HIT.text
+    assert results[0].source_found
+    assert summarise(results) == ((1, 1), (1, 1), (0, 1), (1, 1), (0, 1), (1, 1), (0, 2))
+
+
+def test_failed_answers_are_counted_not_hidden(stored: Connection) -> None:
+    judge = Judge(stored, FakeJudge(), JUDGING, "rules")
+    results = assess(QUESTIONS[:1], [AnswerError("incomplete")], judge)
+    assert results[0].error == "incomplete"
+    assert summarise(results).failed == (1, 1)
+    assert summarise(results).answered == (0, 0)
+
+
+def test_judge_must_cover_every_claim_and_stay_in_budget(stored: Connection) -> None:
+    claim: tuple[list[dict[str, object]], list[str]] = ([{"text": "x"}], [])
+    reply = Judge(stored, FakeJudge(verdicts=2), JUDGING, "rules").judge([claim])
+    assert reply == ["the judge did not give one verdict for each claim"]
+    model = FakeJudge()
+    with pytest.raises(OverBudget):
+        Judge(stored, model, JUDGING, "rules").judge([claim] * 5)
+    assert len(model.asked) == 2
+
+
+def test_evaluation_files_are_valid() -> None:
+    folder = Path(__file__).parents[2] / "evaluation"
+    questions = load_file(folder / "answers.yaml", AnswerQuestion)
+    assert {q.expect for q in questions} == {"answer", "decline"}
+    checks = load_file(folder / "judge_checks.yaml", JudgeCheck)
+    assert sum(c.supported for c in checks) == len(checks) / 2

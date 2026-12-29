@@ -132,3 +132,20 @@ class AnsweringConfig(BaseModel):
 
 def load_answering_config(path: Path) -> AnsweringConfig:
     return AnsweringConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+class EvaluationConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    judge_model: str
+    judge_prompt: str = Field(pattern=r"^[a-z0-9_]+$")
+    reasoning_effort: Literal["low", "medium", "high"]
+    max_output_tokens: int = Field(gt=0)
+    input_price: float = Field(ge=0)
+    output_price: float = Field(ge=0)
+    workers: int = Field(gt=0, le=16)
+    max_cost: float = Field(gt=0)
+
+
+def load_evaluation_config(path: Path) -> EvaluationConfig:
+    return EvaluationConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

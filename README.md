@@ -42,6 +42,20 @@ The questions were written from sampled records, so real questions may be harder
 
 Embedding, search and `ask` need `OPENAI_API_KEY` in `.env`. Embedding sends NHTSA's public text, with phone numbers, emails and full VINs masked in complaints, to OpenAI. `search` and `ask` also send your question. Model calls and their estimated cost are recorded in the `llm_call` table.
 
+## Answer quality
+
+`uv run autointel evaluate-answers` answers 40 questions with known facts, 14 of them unanswerable, and has a stronger model check every claim against its source. It costs about $0.15. The judge is first tested on 16 claims with known verdicts. First run, 2026-12-28:
+
+| Measure | Result |
+|---|---|
+| Judge agrees with known verdicts | 16 of 16 |
+| Answered when it should | 26 of 26 |
+| Declined when it should | 13 of 14 |
+| Claims supported / partly / unsupported | 58 / 7 / 0 of 65 |
+| Expected facts stated | 38 of 49 |
+
+These are automatic verdicts on a small set and have not yet been compared with a human reviewer.
+
 ## Checks
 
 The tests need the database running. They use their own `autointel_test` database, which is recreated each time.

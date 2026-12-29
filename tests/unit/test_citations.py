@@ -1,7 +1,7 @@
 import pytest
 
 from autointel.answering.citations import appears, check
-from autointel.llm.writer import Draft
+from autointel.answering.draft import Draft
 
 PASSAGE = "The brake\npedal went to the floor at 35 miles per hour. Dealer said “no fault found”."
 

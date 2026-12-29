@@ -3,7 +3,7 @@
 import re
 from typing import NamedTuple
 
-from autointel.llm.writer import Draft
+from autointel.answering.draft import Draft
 
 MIN_QUOTE_WORDS = 3
 _TYPOGRAPHY = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-"})

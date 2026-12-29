@@ -1,0 +1,38 @@
+# Claims with a verdict decided by hand, to test the judge before trusting it.
+# Wrong claims change one detail, because that is the kind of mistake that is easy to miss.
+- &fuse
+  source: Recall 25V199000
+  vehicles: FORD F-150 HYBRID 2025
+  text: "Ford is recalling certain 2025 F-150 full hybrid electric (FHEV) vehicles. The high voltage battery junction box may contain an incorrect fuse, which can fail and result in a sudden loss of drive power. Dealers will replace the incorrect 60-amp fuse with a 150-amp fuse, free of charge."
+  claim: Dealers replace the wrong 60-amp fuse with a 150-amp fuse at no cost.
+  supported: true
+- {<<: *fuse, claim: "Dealers replace the wrong 150-amp fuse with a 60-amp fuse at no cost.", supported: false}
+- {<<: *fuse, claim: "All 2025 F-150 trucks are recalled for a wrong battery fuse.", supported: false}
+- {<<: *fuse, claim: "In certain 2025 F-150 hybrids, a wrong fuse can cause a sudden loss of drive power.", supported: true}
+- &noise
+  source: Manufacturer communication SSM 51799
+  vehicles: FORD BRONCO SPORT 2021-2023, FORD ESCAPE 2021-2023
+  text: "Some 2020-2023 Escape and 2021-2023 Bronco Sport vehicles equipped with the 1.5L engine may exhibit a lugging vibration and/or boom noise while driving in gears 5-8 at approximately 1500 RPM. A vibration and/or boom noise could be generated from the firing frequency of the 3 cylinders or when the engine is running on 2 cylinders. This condition is more noticeable when the vehicle is driven in ECO mode."
+  claim: The boom can be easier to notice in ECO mode.
+  supported: true
+- {<<: *noise, claim: "Ford says turning on ECO mode fixes the boom.", supported: false}
+- {<<: *noise, claim: "Ford will replace the engine to stop the vibration.", supported: false}
+- {<<: *noise, claim: "Some 1.5L Bronco Sport vehicles may vibrate at about 1500 rpm in gears 5 to 8.", supported: true}
+- &owner
+  source: Owner complaint ODI 11671259
+  vehicles: TOYOTA CAMRY HYBRID 2025
+  text: "When I pressed the brake pedal the vehicle failed to decelerate and continued rolling. The dealer told me the master cylinder was low and the left rear caliper was leaking fluid. I believe all these cars have the same problem."
+  claim: An owner reported that the car did not slow down when they pressed the brake pedal.
+  supported: true
+- {<<: *owner, claim: "The 2025 Camry Hybrid has a defective rear caliper that leaks fluid.", supported: false}
+- {<<: *owner, claim: "An owner reported that the right front caliper was leaking.", supported: false}
+- {<<: *owner, claim: "An owner said the dealer found a leaking left rear caliper.", supported: true}
+- &turbo
+  source: Manufacturer communication N242450640-01
+  vehicles: CHEVROLET TRAILBLAZER 2021
+  text: "Special Coverage. Certain 2021 model year Chevrolet Trailblazer vehicles, equipped with a 1.2L engine, may have a condition that could cause the turbocharger to fail. This special coverage covers the condition for a period of 15 years or 150,000 miles (240,000 km), whichever occurs first, from the date the vehicle was originally placed in service, regardless of ownership."
+  claim: Special coverage lasts 15 years or 150,000 miles, whichever comes first, even if the car is sold.
+  supported: true
+- {<<: *turbo, claim: "Special coverage lasts 15 years or 150,000 miles, whichever comes last.", supported: false}
+- {<<: *turbo, claim: "Coverage ends when the car is sold to a new owner.", supported: false}
+- {<<: *turbo, claim: "Certain 2021 Trailblazers with the 1.2L engine may have a turbocharger that fails.", supported: true}

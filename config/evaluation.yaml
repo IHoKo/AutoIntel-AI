@@ -1,0 +1,11 @@
+# A stronger model than the one that writes the answers.
+judge_model: gpt-6.2-sol
+judge_prompt: judge_v1
+reasoning_effort: low
+max_output_tokens: 4000
+# US dollars per million tokens, from OpenAI's pricing page on 2026-12-28.
+input_price: 2.00
+output_price: 10.00
+workers: 6
+# No new requests are sent once this much has been spent in one run.
+max_cost: 0.50

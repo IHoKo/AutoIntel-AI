@@ -1,7 +1,9 @@
 """Command-line entry point."""
 
+import json
 import time
 from collections.abc import Callable
+from datetime import datetime
 from enum import StrEnum
 from functools import partial
 from pathlib import Path
@@ -11,23 +13,26 @@ import httpx
 import typer
 
 from autointel.answering.baseline import Answer, AnswerError, answer
+from autointel.answering.draft import Draft
 from autointel.core.settings import (
     RetrievalConfig,
     Settings,
     load_answering_config,
     load_document_config,
+    load_evaluation_config,
     load_retrieval_config,
     load_scope,
 )
 from autointel.documents.fetch import fetch_documents
 from autointel.documents.parse import parse_documents
 from autointel.documents.revisions import update_superseded
+from autointel.evaluation import answers as answer_checks
 from autointel.evaluation.search import CachedEmbedder, load_questions, rank_all, summarise
 from autointel.ingestion import loader
 from autointel.ingestion.normalise import load_component_systems, load_model_aliases
 from autointel.ingestion.sources import SOURCES
 from autointel.llm.embeddings import Embedder, OpenAIEmbedder
-from autointel.llm.writer import OpenAIWriter
+from autointel.llm.structured import OpenAIModel
 from autointel.retrieval import keywords
 from autointel.retrieval.dense import Hit, embed_pending, find_pending
 from autointel.retrieval.dense import search as dense_search
@@ -298,9 +303,10 @@ def ask(question: str, baseline: Baseline = False) -> None:
         raise typer.BadParameter("OPENAI_API_KEY is missing from .env")
     if not question.strip():
         raise typer.BadParameter("the question is empty")
-    writer = OpenAIWriter(
+    writer = OpenAIModel(
         settings.openai_api_key.get_secret_value(),
         config.model,
+        Draft,
         config.reasoning_effort,
         config.max_output_tokens,
     )
@@ -312,3 +318,64 @@ def ask(question: str, baseline: Baseline = False) -> None:
         except AnswerError as error:
             typer.echo(f"No answer: {error}", err=True)
             raise typer.Exit(1) from error
+
+
+@app.command()
+def evaluate_answers() -> None:
+    """Write answers to the test questions and have a stronger model check every claim."""
+    settings = Settings()
+    retrieval = load_retrieval_config(settings.config_dir / "retrieval.yaml")
+    config = load_answering_config(settings.config_dir / "answering.yaml")
+    judging = load_evaluation_config(settings.config_dir / "evaluation.yaml")
+    embedder = make_embedder(settings, retrieval.embedding_model)
+    if embedder is None or settings.openai_api_key is None:
+        raise typer.BadParameter("OPENAI_API_KEY is missing from .env")
+    key = settings.openai_api_key.get_secret_value()
+    questions = answer_checks.load(
+        settings.evaluation_dir / "answers.yaml", answer_checks.AnswerQuestion
+    )
+    checks = answer_checks.load(
+        settings.evaluation_dir / "judge_checks.yaml", answer_checks.JudgeCheck
+    )
+
+    def prompt(name: str) -> str:
+        return (settings.prompt_dir / f"{name}.md").read_text(encoding="utf-8")
+
+    with connect(settings) as conn:
+        model = OpenAIModel(
+            key, judging.judge_model, answer_checks.Judgement, judging.reasoning_effort,
+            judging.max_output_tokens,
+        )  # fmt: skip
+        judge = answer_checks.Judge(conn, model, judging, prompt(judging.judge_prompt))
+        checked = answer_checks.check_judge(judge, checks)
+        right = sum((v.verdict == "supported") == c.supported for c, v in checked)
+        typer.echo(f"judge agrees with {right} of {len(checked)} known verdicts")
+        for check, verdict in checked:
+            if (verdict.verdict == "supported") != check.supported:
+                typer.echo(f"  wrong: {verdict.verdict}: {check.claim} ({verdict.reason})")
+
+        cached = CachedEmbedder(embedder, [q.question for q in questions])
+        hybrid = open_hybrid(settings, conn, cached, retrieval, retrieval.rerank.enabled)
+        writer = OpenAIModel(
+            key, config.model, Draft, config.reasoning_effort, config.max_output_tokens
+        )
+        found = [(q.question, hybrid.search(q.question, config.passages)) for q in questions]
+        written = list(
+            answer_checks.write_answers(
+                conn, writer, config, prompt(config.prompt), found, judging.workers
+            )
+        )
+        results = answer_checks.assess(questions, written, judge)
+
+    folder = settings.data_dir / "evaluation"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"answers-{datetime.now():%Y%m%d-%H%M%S}.json"
+    content = {
+        "writer": config.model, "prompt": config.prompt, "judge": judging.judge_model,
+        "judge_prompt": judging.judge_prompt, "results": [r.model_dump() for r in results],
+    }  # fmt: skip
+    path.write_text(json.dumps(content, indent=1, ensure_ascii=False), encoding="utf-8")
+    for name, (count, total) in answer_checks.summarise(results)._asdict().items():
+        typer.echo(f"{name:12} {count:3} of {total:3} ({count / max(total, 1):.0%})")
+    cost = judge.cost + sum(a.cost_usd for a in written if isinstance(a, Answer))
+    typer.echo(f"about ${cost:.3f}, details in {path}")
