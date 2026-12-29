@@ -8,8 +8,13 @@ from autointel.core.settings import HybridConfig, RetrievalConfig
 from autointel.llm.embeddings import Embedder
 from autointel.retrieval.dense import Hit, nearest
 from autointel.retrieval.keywords import KeywordIndex, load
+from autointel.retrieval.rerank import Reranker
+from autointel.retrieval.sources import describe
 from autointel.retrieval.vehicles import Vehicle, VehicleFinder, VehicleWords, load_vehicles
 from autointel.storage.db import Connection
+
+# Characters of the vehicle list shown to the reranker, so a long one cannot hide the text.
+_VEHICLE_TEXT = 200
 
 _ASKS_OWNERS = re.compile(
     r"\b(?:owners?|drivers?|complain\w*|customers?|people)\b.*"
@@ -31,6 +36,10 @@ _FOR_VEHICLES = """
 
 def asks_owners(question: str) -> bool:
     return bool(_ASKS_OWNERS.search(question))
+
+
+def _weight(question: str, config: HybridConfig) -> float:
+    return 1 / config.official_weight if asks_owners(question) else config.official_weight
 
 
 def allowed_passages(
@@ -98,7 +107,7 @@ def search(
     allowed = allowed_passages(
         conn, question, vehicles if config.vehicle_filter else [], strategy, config.prefer_newer
     )
-    weight = 1 / config.official_weight if asks_owners(question) else config.official_weight
+    weight = _weight(question, config)
     pools = [(set(allowed), 1.0)]
     if config.prefer_official:
         complaints = {i for i, kind in allowed.items() if kind == "complaint"}
@@ -133,6 +142,22 @@ def search(
     return chosen
 
 
+def blend(hits: list[Hit], relevance: list[float], constant: int, official: float) -> list[Hit]:
+    """Merge the search order with the reranker's order.
+
+    Both are taken within official sources and within complaints, so the reranker improves each
+    group without letting complaints push the official sources down again.
+    """
+    scores: dict[int, float] = {}
+    for complaints in (False, True):
+        group = [i for i, hit in enumerate(hits) if (hit.source_type == "complaint") == complaints]
+        reranked = sorted(group, key=lambda i: -relevance[i])
+        scores |= fuse([(group, 1.0), (reranked, 1.0)], constant)
+        for i in group:
+            scores[i] *= 1.0 if complaints else official
+    return [hits[i] for i in sorted(scores, key=lambda i: (-scores[i], i))]
+
+
 class HybridSearch:
     """Everything the improved search needs, loaded once and used for many questions."""
 
@@ -143,17 +168,31 @@ class HybridSearch:
         config: RetrievalConfig,
         words: VehicleWords,
         index_dir: Path,
+        reranker: Reranker | None = None,
     ) -> None:
         self._conn = conn
         self._embedder = embedder
         self._config = config
         self._finder = VehicleFinder(load_vehicles(conn), words)
         self._keywords = load(conn, config.strategy, index_dir)
+        self._reranker = reranker
 
     def vehicles(self, question: str) -> list[Vehicle]:
         return self._finder.find(question)
 
     def search(self, question: str, limit: int) -> list[Hit]:
+        if self._reranker is None:
+            return self._first(question, limit)
+        hits = self._first(question, max(limit, self._config.rerank.candidates))
+        texts = []
+        for hit in hits:
+            source = describe(self._conn, hit)
+            texts.append(f"{source.title}. {source.vehicles[:_VEHICLE_TEXT]}. {hit.text}")
+        relevance = self._reranker.score(question, texts)
+        hybrid = self._config.hybrid
+        return blend(hits, relevance, hybrid.rank_constant, _weight(question, hybrid))[:limit]
+
+    def _first(self, question: str, limit: int) -> list[Hit]:
         return search(
             self._conn,
             question,

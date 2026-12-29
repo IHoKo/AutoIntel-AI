@@ -5,7 +5,8 @@ import Stemmer
 
 from autointel.core.settings import load_retrieval_config
 from autointel.evaluation.search import load_questions, summarise
-from autointel.retrieval.hybrid import asks_owners, fuse
+from autointel.retrieval.dense import Hit
+from autointel.retrieval.hybrid import asks_owners, blend, fuse
 from autointel.retrieval.keywords import terms
 from autointel.retrieval.vehicles import Vehicle, VehicleFinder, load_vehicle_words
 
@@ -82,6 +83,15 @@ def test_fusion_rewards_agreement_and_weight() -> None:
     scores = fuse([([1, 2], 1.0), ([2, 3], 1.0)], 60)
     assert max(scores, key=lambda i: scores[i]) == 2
     assert fuse([([1], 1.0), ([2], 1.1)], 60)[2] > fuse([([1], 1.0)], 60)[1]
+
+
+def test_reranking_keeps_official_sources_up() -> None:
+    kinds = ["recall", "complaint", "recall", "complaint"]
+    hits = [Hit(n, kind, str(n), None, "", 0.5) for n, kind in enumerate(kinds)]
+    # The reranker likes the complaints most, and the second recall more than the first.
+    order = [hit.passage_id for hit in blend(hits, [0.0, 0.9, 0.5, 0.8], 60, 1.1)]
+    assert set(order[:2]) == {0, 2}
+    assert order[2:] == [1, 3]
 
 
 def test_scores() -> None:

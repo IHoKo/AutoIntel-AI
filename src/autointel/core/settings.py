@@ -80,6 +80,18 @@ class HybridConfig(BaseModel):
     max_per_source: int = Field(gt=0)
 
 
+class RerankConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+    model: str
+    revision: str
+    files: dict[str, str]
+    candidates: int = Field(gt=0, le=100)
+    max_tokens: int = Field(gt=0)
+    threads: int = Field(gt=0)
+
+
 class RetrievalConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -88,6 +100,7 @@ class RetrievalConfig(BaseModel):
     embedding_model: str
     embedding_price_per_million_tokens: float = Field(ge=0)
     hybrid: HybridConfig
+    rerank: RerankConfig
 
     @model_validator(mode="after")
     def check_overlap(self) -> Self:

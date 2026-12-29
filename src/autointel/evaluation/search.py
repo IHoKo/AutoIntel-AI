@@ -7,6 +7,7 @@ from typing import Literal, NamedTuple, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
+from autointel.llm.embeddings import Embedder
 from autointel.retrieval.dense import Hit
 from autointel.storage.db import Connection
 
@@ -40,6 +41,17 @@ class Score(NamedTuple):
     found_in_5: float
     found_in_10: float
     reciprocal_rank: float
+
+
+class CachedEmbedder:
+    """Embeds all questions in one request, so every method is given the same vectors."""
+
+    def __init__(self, embedder: Embedder, texts: list[str]) -> None:
+        self.model = embedder.model
+        self._vectors = dict(zip(texts, embedder.embed(texts), strict=True))
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return [self._vectors[text] for text in texts]
 
 
 def load_questions(path: Path) -> list[Question]:

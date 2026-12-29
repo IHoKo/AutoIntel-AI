@@ -1,6 +1,9 @@
 """Command-line entry point."""
 
+import time
+from collections.abc import Callable
 from enum import StrEnum
+from functools import partial
 from pathlib import Path
 from typing import Annotated
 
@@ -19,7 +22,7 @@ from autointel.core.settings import (
 from autointel.documents.fetch import fetch_documents
 from autointel.documents.parse import parse_documents
 from autointel.documents.revisions import update_superseded
-from autointel.evaluation.search import load_questions, rank_all, summarise
+from autointel.evaluation.search import CachedEmbedder, load_questions, rank_all, summarise
 from autointel.ingestion import loader
 from autointel.ingestion.normalise import load_component_systems, load_model_aliases
 from autointel.ingestion.sources import SOURCES
@@ -30,6 +33,7 @@ from autointel.retrieval.dense import Hit, embed_pending, find_pending
 from autointel.retrieval.dense import search as dense_search
 from autointel.retrieval.hybrid import HybridSearch
 from autointel.retrieval.passages import update_passages
+from autointel.retrieval.rerank import LocalReranker
 from autointel.retrieval.vehicles import Vehicle, load_vehicle_words
 from autointel.storage.db import Connection, connect
 
@@ -145,10 +149,15 @@ Baseline = Annotated[
 
 
 def open_hybrid(
-    settings: Settings, conn: Connection, embedder: Embedder, config: RetrievalConfig
+    settings: Settings,
+    conn: Connection,
+    embedder: Embedder,
+    config: RetrievalConfig,
+    rerank: bool,
 ) -> HybridSearch:
     words = load_vehicle_words(settings.config_dir / "vehicle_words.yaml")
-    return HybridSearch(conn, embedder, config, words, settings.data_dir / "index")
+    reranker = LocalReranker(config.rerank, settings.data_dir / "models") if rerank else None
+    return HybridSearch(conn, embedder, config, words, settings.data_dir / "index", reranker)
 
 
 def describe_vehicles(vehicles: list[Vehicle]) -> str:
@@ -167,7 +176,7 @@ def find_hits(
     config = load_retrieval_config(settings.config_dir / "retrieval.yaml")
     if baseline:
         return dense_search(conn, embedder, question, config.strategy, limit)
-    hybrid = open_hybrid(settings, conn, embedder, config)
+    hybrid = open_hybrid(settings, conn, embedder, config, config.rerank.enabled)
     typer.echo(f"Vehicles searched: {describe_vehicles(hybrid.vehicles(question))}\n")
     return hybrid.search(question, limit)
 
@@ -195,7 +204,7 @@ def search(
 def evaluate_search(
     split: Annotated[str, typer.Option(help="dev for tuning, test for a final score.")] = "dev",
 ) -> None:
-    """Compare the baseline and improved search on questions with known answers."""
+    """Compare the search methods on questions with known answers."""
     settings = Settings()
     config = load_retrieval_config(settings.config_dir / "retrieval.yaml")
     questions = [
@@ -206,14 +215,19 @@ def evaluate_search(
     embedder = make_embedder(settings, config.embedding_model)
     if embedder is None:
         raise typer.BadParameter("OPENAI_API_KEY is missing from .env")
+    cached = CachedEmbedder(embedder, [q.question for q in questions])
     with connect(settings) as conn:
-        hybrid = open_hybrid(settings, conn, embedder, config)
-        ranks = {
-            "baseline": rank_all(
-                conn, questions, lambda q: dense_search(conn, embedder, q, config.strategy, 10)
-            ),
-            "improved": rank_all(conn, questions, lambda q: hybrid.search(q, 10)),
+        methods: dict[str, Callable[[str], list[Hit]]] = {
+            "baseline": lambda q: dense_search(conn, cached, q, config.strategy, 10),
+            "hybrid": partial(open_hybrid(settings, conn, cached, config, False).search, limit=10),
+            "reranked": partial(open_hybrid(settings, conn, cached, config, True).search, limit=10),
         }
+        ranks = {}
+        for name, method in methods.items():
+            started = time.monotonic()
+            ranks[name] = rank_all(conn, questions, method)
+            seconds = (time.monotonic() - started) / len(questions)
+            typer.echo(f"{name}: {seconds:.2f} s per question")
     for name, found in ranks.items():
         groups = [("all", found)]
         for kind in sorted({q.kind for q in questions}):
@@ -226,9 +240,11 @@ def evaluate_search(
                 f" top 5 {score.found_in_5:4.0%}, top 10 {score.found_in_10:4.0%},"
                 f" mean reciprocal rank {score.reciprocal_rank:.2f}"
             )
-    typer.echo("\nPosition of the first correct source (- means not in the top 10)")
-    for question, old, new in zip(questions, *ranks.values(), strict=True):
-        typer.echo(f"{old or '-':>3} -> {new or '-':<3} {question.question}")
+    typer.echo(
+        f"\nPosition of the first correct source: {', '.join(ranks)} (- is not in the top 10)"
+    )
+    for question, *positions in zip(questions, *ranks.values(), strict=True):
+        typer.echo("".join(f"{p or '-':>4}" for p in positions) + f"  {question.question}")
 
 
 def show(result: Answer) -> None:

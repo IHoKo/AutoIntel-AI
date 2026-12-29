@@ -26,7 +26,17 @@ uv run autointel search "brake pedal feels soft"
 uv run autointel ask "How does Ford fix a flickering SYNC 3 screen?"
 ```
 
-`search` and `ask` recognise makes, models and model years in the question, combine meaning with keywords, search official sources separately from complaints, and leave out bulletins that have a findable replacement. Add `--baseline` for the simple search kept for comparison. `uv run autointel evaluate-search` scores both on `evaluation/search.yaml`.
+`search` and `ask` recognise makes, models and model years in the question, combine meaning with keywords, search official sources separately from complaints, and leave out bulletins that have a findable replacement. A small local model then reranks the best 30 results. It is downloaded once (284 MB) into `data/models`. Add `--baseline` for the simple search kept for comparison.
+
+`uv run autointel evaluate-search --split test` compares the methods on questions with known answers. On 55 questions written before the reranker was built:
+
+| Search | Correct source in top 5 | Top 10 | Mean reciprocal rank |
+|---|---|---|---|
+| Baseline (embeddings only) | 73% | 84% | 0.62 |
+| Hybrid (filters, BM25, source preferences) | 89% | 93% | 0.83 |
+| Hybrid + reranker | 98% | 98% | 0.86 |
+
+The questions were written from sampled records, so real questions may be harder. This measures finding the source, not the quality of the answer.
 
 `ask` answers only from the passages it finds. Each claim carries quotes, and code checks that every quote appears in its source. Claims without a valid quote are removed, and if none are left it says the evidence is missing. The check shows that a quote is real, not that it proves the claim.
 

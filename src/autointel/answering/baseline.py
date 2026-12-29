@@ -4,10 +4,10 @@ import json
 from typing import NamedTuple
 
 from autointel.answering.citations import Claim, check
-from autointel.answering.sources import Source, describe
 from autointel.core.settings import AnsweringConfig
 from autointel.llm.writer import Reply, Writer
 from autointel.retrieval.dense import Hit
+from autointel.retrieval.sources import Source, describe
 from autointel.storage.db import Connection
 
 

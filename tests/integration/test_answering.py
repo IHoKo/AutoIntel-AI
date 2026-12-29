@@ -4,13 +4,13 @@ from pathlib import Path
 import pytest
 
 from autointel.answering.baseline import AnswerError, answer
-from autointel.answering.sources import describe
 from autointel.cli import show
 from autointel.core.settings import AnsweringConfig
 from autointel.documents.revisions import update_superseded
 from autointel.ingestion.sources import COMMUNICATIONS
 from autointel.llm.writer import Draft, Outcome, Reply
 from autointel.retrieval.dense import Hit
+from autointel.retrieval.sources import describe
 from autointel.storage.db import Connection
 from tests.integration.test_documents import bulletin
 from tests.integration.test_other_sources import load

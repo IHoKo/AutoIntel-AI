@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from autointel.core.settings import HybridConfig, RetrievalConfig
+from autointel.core.settings import HybridConfig, RerankConfig, RetrievalConfig
 from autointel.documents.revisions import update_superseded
 from autointel.ingestion.loader import ingest
 from autointel.ingestion.sources import COMMUNICATIONS
@@ -19,6 +19,9 @@ HYBRID = HybridConfig(
 CONFIG = RetrievalConfig(
     passage_tokens=50, overlap_tokens=5, embedding_model="fake",
     embedding_price_per_million_tokens=0, hybrid=HYBRID,
+    rerank=RerankConfig(
+        enabled=False, model='x', revision='x', files={}, candidates=3, max_tokens=9, threads=1
+    ),
 )  # fmt: skip
 WORDING = load_vehicle_words(Path(__file__).parents[2] / "config/vehicle_words.yaml")
 WORDS = ("brake", "engine", "seat")
@@ -126,3 +129,18 @@ def test_vehicle_filter(conn: Connection, tmp_path: Path) -> None:
     hybrid = open_search(conn, tmp_path)
     assert hybrid.search("Tacoma brake", 5) == []
     assert keys(hybrid.search("Honda brake", 5)) == ["1"]
+
+
+class FakeReranker:
+    def score(self, question: str, passages: list[str]) -> list[float]:
+        return [float(text.count("best")) for text in passages]
+
+
+def test_reranker_moves_the_best_match_up(conn: Connection, tmp_path: Path) -> None:
+    rows = [bulletin(1, "Brake brake"), bulletin(2, "Brake seat"), bulletin(3, "Brake seat best")]
+    load(conn, COMMUNICATIONS, tmp_path, "TSBS_RECEIVED_2025-2026.zip", rows)
+    plain = open_search(conn, tmp_path)
+    assert keys(plain.search("brake", 3))[0] == "1"
+    reranked = HybridSearch(conn, FakeEmbedder(), CONFIG, WORDING, tmp_path, FakeReranker())
+    assert keys(reranked.search("brake", 3)).index("3") < keys(plain.search("brake", 3)).index("3")
+    assert len(reranked.search("brake", 1)) == 1

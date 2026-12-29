@@ -21,3 +21,16 @@ hybrid:
   # Reciprocal Rank Fusion constant. 60 is the usual value.
   rank_constant: 60
   max_per_source: 2
+
+# A small local model that re-reads the best results (Apache 2.0 licence, 284 MB, downloaded once).
+rerank:
+  enabled: true
+  model: mixedbread-ai/mxbai-rerank-xsmall-v1
+  revision: b5c6e9da73abc3711f593f705371cdbe9e0fe422
+  # Each file with its SHA-256.
+  files:
+    onnx/model.onnx: 536b7183f8964dd212c4e2f4029fcc595cfc03ac233aba03d293546aaa5a875b
+    tokenizer.json: 305674b4d785287feecfb5f73f24aa75e9b57c87c579cfe24fbd207987d4b4c4
+  candidates: 30
+  max_tokens: 512
+  threads: 4
