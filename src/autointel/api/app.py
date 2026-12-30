@@ -1,4 +1,4 @@
-"""HTTP API for the web app. It has no login, so it must only listen on this computer."""
+"""HTTP API for the web app. It has no login, so it must only listen on its own computer."""
 
 import logging
 import uuid
@@ -9,7 +9,7 @@ from typing import Annotated, NamedTuple
 
 import openai
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -19,12 +19,12 @@ from autointel.analytics import metrics, route
 from autointel.analytics.report import Report, build
 from autointel.answering.baseline import AnswerError
 from autointel.api import schemas
-from autointel.api.limits import RateLimit
+from autointel.api.limits import RateLimit, VisitorLimit
 from autointel.api.present import counted, written
 from autointel.api.quality import load_quality
 from autointel.assistant import Assistant, MissingKey
 from autointel.core.settings import AppConfig, Settings, load_app_config
-from autointel.llm.calls import spent_today
+from autointel.llm.calls import record_lost, spent
 from autointel.retrieval.vehicles import load_vehicles
 from autointel.storage.db import Connection, connect
 
@@ -110,8 +110,9 @@ def create_app(
     opener: Callable[[Settings], Assistant | None] = open_assistant,
 ) -> FastAPI:
     settings = settings or Settings()
-    limits = limits or load_app_config(settings.config_dir / "app.yaml")
+    limits = limits or load_app_config(settings.config_dir / settings.app_limits_file)
     rate = RateLimit(limits.questions_per_minute)
+    visitors = VisitorLimit(limits.questions_per_visitor_per_day)
     # One question at a time: the spending check stays exact and the reranker uses many cores.
     busy = Lock()
 
@@ -265,7 +266,9 @@ def create_app(
         return load_quality(settings.results_dir)
 
     @app.post("/v1/ask")
-    def ask(conn: Conn, body: schemas.Question) -> schemas.Answer:
+    def ask(
+        conn: Conn, body: schemas.Question, x_visitor: Annotated[str, Header()] = ""
+    ) -> schemas.Answer:
         question = body.question.strip()
         if not question:
             raise HTTPException(422, "Please type a question.")
@@ -278,16 +281,34 @@ def create_app(
             raise HTTPException(503, "Questions need OPENAI_API_KEY in the .env file.")
         if not rate.allow():
             raise HTTPException(429, "Too many questions in a minute. Please wait a little.")
+        if not visitors.allow(x_visitor):
+            raise HTTPException(
+                429,
+                f"You have asked {limits.questions_per_visitor_per_day} questions today, which is"
+                " the limit. The Overview page still works.",
+            )
         with busy:
-            if spent_today(conn) >= limits.daily_budget_usd:
+            reserve = limits.question_reserve_usd
+            if spent(conn, "day") + reserve > limits.daily_budget_usd:
                 raise HTTPException(
-                    429, f"Today's limit of ${limits.daily_budget_usd:.2f} for OpenAI is used up."
+                    429,
+                    "Today's spending limit for questions is reached. Please come back tomorrow."
+                    " The Overview page still works.",
+                )
+            if spent(conn, "month") + reserve > limits.monthly_budget_usd:
+                raise HTTPException(
+                    429,
+                    "This month's spending limit for questions is reached. The Overview page still"
+                    " works.",
                 )
             data_through = metrics.run(conn, metrics.Query()).last_day
             try:
                 result = assistant.ask(conn, question)
             except route.CannotCount as error:
                 return schemas.CannotCountAnswer(data_through=data_through, reason=str(error))
+            except openai.APIConnectionError:
+                record_lost(conn, reserve)
+                raise
         if isinstance(result, Report):
             return counted(result, data_through)
         return written(result, data_through)

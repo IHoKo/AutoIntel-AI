@@ -5,6 +5,7 @@ downloaded once and checked against a known hash.
 """
 
 import hashlib
+import os
 from pathlib import Path
 from typing import Protocol
 
@@ -15,7 +16,8 @@ from tokenizers import Padding, Tokenizer, Truncation
 
 from autointel.core.settings import RerankConfig
 
-_BATCH = 8
+# Small batches need less memory and, with little padding, less time. Scores are the same.
+_BATCH = 2
 
 
 class Reranker(Protocol):
@@ -52,7 +54,7 @@ class LocalReranker:
     def __init__(self, config: RerankConfig, folder: Path) -> None:
         files = fetch_model(config, folder)
         options = ort.SessionOptions()
-        options.intra_op_num_threads = config.threads
+        options.intra_op_num_threads = min(config.threads, os.cpu_count() or 1)
         self._session = ort.InferenceSession(
             files / "model.onnx", options, providers=["CPUExecutionProvider"]
         )

@@ -5,8 +5,9 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from autointel.api import schemas
-from autointel.api.limits import RateLimit
+from autointel.api.limits import RateLimit, VisitorLimit
 from autointel.api.quality import load_quality
+from autointel.core.settings import load_app_config
 from autointel.ui import charts, client, photos
 from autointel.ui.text import export, plain
 
@@ -49,7 +50,7 @@ class FakeApi:
         monkeypatch.setattr(client, "get", self.get)
         monkeypatch.setattr(client, "ask", self.ask)
 
-    def ask(self, question: str) -> schemas.Answer:
+    def ask(self, question: str, visitor: str = "") -> schemas.Answer:
         if question == "broken":
             raise client.ApiError("Please try again.")
         return self.answer
@@ -204,3 +205,21 @@ def test_rate_limit_opens_again_after_a_minute() -> None:
     assert [limit.allow() for _ in range(3)] == [True, True, False]
     now = 60.0
     assert limit.allow()
+
+
+def test_visitor_limit_is_per_network_and_resets_each_day() -> None:
+    today = DAY
+    limit = VisitorLimit(1, lambda: today)
+    assert limit.allow("192.0.2.1") and limit.allow("192.0.2.2")
+    assert not limit.allow("192.0.2.1")
+    assert limit.allow("2001:db8::1")
+    assert not limit.allow("2001:db8::ffff"), "same IPv6 network"
+    assert limit.allow("") and not limit.allow("nonsense"), "unknown visitors share one limit"
+    today = date(2024, 3, 16)
+    assert limit.allow("192.0.2.1")
+
+
+def test_public_limits_are_stricter() -> None:
+    public = load_app_config(ROOT / "config/app.public.yaml").model_dump()
+    local = load_app_config(ROOT / "config/app.yaml").model_dump()
+    assert all(public[name] <= local[name] for name in local)

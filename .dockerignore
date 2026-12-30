@@ -1,0 +1,16 @@
+# Nothing goes into the image unless it is listed here, so secrets and private notes stay out.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+!config
+!prompts
+!evaluation/results
+!.streamlit/config.toml
+!deploy/start.sh
+!data/deploy/autointel.dump
+!data/index
+!data/models
+**/__pycache__
+**/.DS_Store

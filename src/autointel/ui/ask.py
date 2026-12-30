@@ -152,9 +152,11 @@ def page() -> None:
     for number, turn in enumerate(turns):
         show_turn(turn, str(number))
     if asked and asked.strip():
+        # Fly.io sets this header itself, so a visitor can't choose it.
+        visitor = st.context.headers.get("Fly-Client-IP") or ""
         with st.spinner("Searching and checking the sources..."):
             try:
-                turn = Turn(asked, client.ask(asked), "")
+                turn = Turn(asked, client.ask(asked, visitor), "")
             except client.ApiError as error:
                 turn = Turn(asked, None, str(error))
         turns.append(turn)

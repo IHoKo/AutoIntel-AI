@@ -1,0 +1,8 @@
+# Stricter limits for the public site, where anyone can ask. See app.yaml for what they mean.
+# A question usually costs about $0.0005, so a day allows roughly 300.
+daily_budget_usd: 0.20
+monthly_budget_usd: 3.00
+question_reserve_usd: 0.025
+questions_per_minute: 6
+questions_per_visitor_per_day: 15
+max_question_chars: 300

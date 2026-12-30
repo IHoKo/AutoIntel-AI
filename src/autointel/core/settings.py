@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     evaluation_dir: Path = Path("evaluation")
     results_dir: Path = Path("evaluation/results")
     prompt_dir: Path = Path("prompts")
+    # The public site uses app.public.yaml.
+    app_limits_file: str = "app.yaml"
 
 
 class ModelYears(BaseModel):
@@ -157,7 +159,11 @@ class AppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     daily_budget_usd: float = Field(ge=0)
+    monthly_budget_usd: float = Field(ge=0)
+    # The most one question can cost. A question only starts when this much is left.
+    question_reserve_usd: float = Field(ge=0)
     questions_per_minute: int = Field(gt=0)
+    questions_per_visitor_per_day: int = Field(gt=0)
     max_question_chars: int = Field(gt=0)
 
 

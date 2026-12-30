@@ -1,6 +1,10 @@
 # AutoIntel-AI
 
+**[Try it live](https://autointel-ai.fly.dev)** · `RAG` `hybrid search` `reranking` `pgvector` `LLM evaluation`
+
 Ask questions about vehicle problems and get answers with the exact quotes behind them, from public NHTSA data on Ford, Toyota and Chevrolet vehicles (model years 2021-2025).
+
+It uses **retrieval-augmented generation (RAG)**: the app first finds the most relevant passages with hybrid search (keywords and embeddings) and a reranker, then a language model writes an answer from those passages only.
 
 ![First page of the app, with a question box, example questions and vehicle photos](docs/images/home.jpg)
 
@@ -137,7 +141,24 @@ Then open <http://localhost:8501>. **Ask** answers a question and shows the exac
 
 The vehicle photos come from Wikimedia Commons and keep their own licences, listed with their authors in [photos.yaml](src/autointel/ui/static/photos.yaml). This includes the photos visible in the screenshots above.
 
-Both parts accept connections from this computer only, because there is no login. `config/app.yaml` limits the question length, the questions per minute and the OpenAI cost per day. The charts need no OpenAI key. Restart the app after `ingest` or `index`.
+Run this way, both parts accept connections from this computer only, because there is no login. `config/app.yaml` limits the question length, the questions per minute and per visitor, and the OpenAI cost per day and month. The charts need no OpenAI key. Restart the app after `ingest` or `index`.
+
+## Public site
+
+[autointel-ai.fly.dev](https://autointel-ai.fly.dev) runs on one small Fly.io machine that sleeps when nobody is visiting. Only the pages are public. The API and the database accept connections from inside the machine only, and the app's database account can't change the data.
+
+`config/app.public.yaml` sets stricter limits: $0.20 a day and $3 a month for OpenAI, 15 questions a day per visitor and 6 a minute in total. A question only starts if its highest possible cost still fits, and a lost connection counts as that highest cost. When a limit is reached, questions stop and the charts keep working. Visitors' addresses are kept in memory only, to count questions.
+
+To publish new code or data:
+
+```sh
+mkdir -p data/deploy
+docker compose exec -T db pg_dump -U autointel -d autointel -Fc -Z zstd:9 --no-owner \
+  --exclude-table-data=llm_call --exclude-table-data=rejected_record > data/deploy/autointel.dump
+fly deploy --ha=false
+```
+
+The machine loads the data again only when the file has changed, and keeps its spending record.
 
 ## Checks
 

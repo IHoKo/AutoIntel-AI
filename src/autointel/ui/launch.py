@@ -1,5 +1,6 @@
 """Start the API and the pages together, and stop them together."""
 
+import os
 import signal
 import socket
 import subprocess
@@ -14,6 +15,8 @@ import httpx
 HOST = "127.0.0.1"
 API_PORT = 8000
 UI_PORT = 8501
+# The public site sets this to 0.0.0.0. The API always stays private.
+UI_HOST = os.environ.get("AUTOINTEL_UI_HOST", HOST)
 _START_SECONDS = 180  # The first start may download the reranker.
 
 
@@ -70,7 +73,7 @@ def launch(say: Callable[[str], None]) -> None:
         _wait_until_ready(api)
         start(
             "streamlit", "run", str(Path(__file__).with_name("main.py")),
-            "--server.address", HOST, "--server.port", str(UI_PORT),
+            "--server.address", UI_HOST, "--server.port", str(UI_PORT),
         )  # fmt: skip
         say(f"Open http://localhost:{UI_PORT} in your browser. Press Ctrl+C here to stop.")
         while all(process.poll() is None for process in processes):

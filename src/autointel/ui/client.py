@@ -40,5 +40,8 @@ def get[T: BaseModel](schema: type[T], path: str, **filters: str | int | None) -
     return schema.model_validate(_call("GET", path, 30, params=chosen))
 
 
-def ask(question: str) -> schemas.Answer:
-    return _ANSWER.validate_python(_call("POST", "/v1/ask", 180, json={"question": question}))
+def ask(question: str, visitor: str = "") -> schemas.Answer:
+    """The visitor's address is only used to limit how many questions each one can ask."""
+    headers = {"X-Visitor": visitor}
+    reply = _call("POST", "/v1/ask", 180, json={"question": question}, headers=headers)
+    return _ANSWER.validate_python(reply)

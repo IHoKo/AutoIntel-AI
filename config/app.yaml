@@ -1,5 +1,10 @@
-# Limits that protect the OpenAI bill. Charts cost nothing and are not limited.
-# Counts every recorded model call since midnight UTC, including evaluation runs.
+# Limits that protect the OpenAI bill when the app runs on your own computer.
+# Charts cost nothing and are not limited. Budgets count every recorded model call since midnight
+# UTC or the first of the month, including evaluation runs.
 daily_budget_usd: 0.50
+monthly_budget_usd: 5.00
+# Two calls with 4,000 output tokens each, and three retries of both, cost less than this.
+question_reserve_usd: 0.025
 questions_per_minute: 10
+questions_per_visitor_per_day: 500
 max_question_chars: 500

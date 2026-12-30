@@ -3,6 +3,7 @@ name = "autointel"
 version = "0.1.0"
 description = "Evidence-backed vehicle reliability intelligence from public NHTSA data"
 readme = "README.md"
+keywords = ["rag", "retrieval-augmented-generation", "hybrid-search", "pgvector", "nhtsa"]
 authors = [
     { name = "IHoKo", email = "74478303+IHoKo@users.noreply.github.com" }
 ]

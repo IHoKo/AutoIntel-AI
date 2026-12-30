@@ -1,5 +1,7 @@
 from collections.abc import Iterator
 
+import httpx2
+import openai
 import pytest
 from fastapi.testclient import TestClient
 
@@ -15,7 +17,10 @@ from autointel.retrieval.dense import Hit
 from autointel.retrieval.sources import Source
 from autointel.storage.db import Connection
 
-LIMITS = AppConfig(daily_budget_usd=0.01, questions_per_minute=5, max_question_chars=60)
+LIMITS = AppConfig(
+    daily_budget_usd=0.02, monthly_budget_usd=0.05, question_reserve_usd=0.01,
+    questions_per_minute=5, questions_per_visitor_per_day=4, max_question_chars=60,
+)  # fmt: skip
 
 
 class FakeAssistant(Assistant):
@@ -30,6 +35,9 @@ class FakeAssistant(Assistant):
             raise CannotCount("No states.")
         if question == "fail":
             raise AnswerError("the model's reply was incomplete")
+        if question == "timeout":
+            request = httpx2.Request("POST", "https://example.com")
+            raise openai.APITimeoutError(request)
         if question == "crash":
             raise RuntimeError("secret detail")
         passages = [
@@ -99,8 +107,10 @@ def test_unknown_filters_are_refused(api: TestClient, filters: dict[str, str]) -
     assert error["request_id"] == reply.headers["X-Request-ID"]
 
 
-def ask(api: TestClient, question: str) -> tuple[int, dict[str, object]]:
-    reply = api.post("/v1/ask", json={"question": question})
+def ask(
+    api: TestClient, question: str, visitor: str = "192.0.2.1"
+) -> tuple[int, dict[str, object]]:
+    reply = api.post("/v1/ask", json={"question": question}, headers={"X-Visitor": visitor})
     return reply.status_code, reply.json()
 
 
@@ -143,7 +153,7 @@ def test_daily_budget_stops_questions(
     call = (
         "INSERT INTO llm_call (created_at, purpose, model, prompt, outcome, input_tokens,"
         " output_tokens, cost_usd, latency_ms) VALUES (now() - %s::interval, 'x', 'x', 'x', 'ok',"
-        " 0, 0, 0.01, 0)"
+        " 0, 0, 0.015, 0)"
     )
     stored.execute(call, ("25 hours",))
     stored.commit()
@@ -155,8 +165,35 @@ def test_daily_budget_stops_questions(
     assert len(assistant.asked) == 1
 
 
+def test_monthly_budget_stops_questions(stored: Connection, assistant: FakeAssistant) -> None:
+    stored.execute(
+        "INSERT INTO llm_call (purpose, model, prompt, outcome, input_tokens, output_tokens,"
+        " cost_usd, latency_ms) VALUES ('x', 'x', 'x', 'ok', 0, 0, 0.045, 0)"
+    )
+    stored.commit()
+    limits = LIMITS.model_copy(update={"daily_budget_usd": 1.0})
+    with TestClient(create_app(Settings(), limits, lambda s: assistant), "http://localhost") as api:
+        status, body = ask(api, "why?")
+    assert status == 429 and "month" in str(body)
+    assert assistant.asked == []
+
+
+def test_a_lost_connection_counts_as_the_most_a_question_can_cost(
+    api: TestClient, assistant: FakeAssistant
+) -> None:
+    assert [ask(api, "timeout")[0] for _ in range(3)] == [502, 502, 429]
+    assert len(assistant.asked) == 2
+
+
 def test_too_many_questions_are_refused(api: TestClient) -> None:
-    assert [ask(api, "why?")[0] for _ in range(6)] == [200] * 5 + [429]
+    statuses = [ask(api, "why?", f"192.0.2.{n}")[0] for n in range(6)]
+    assert statuses == [200] * 5 + [429]
+
+
+def test_one_visitor_cannot_use_up_the_day(api: TestClient) -> None:
+    assert [ask(api, "why?")[0] for _ in range(4)] == [200] * 4
+    status, body = ask(api, "why?")
+    assert status == 429 and "You have asked 4" in str(body)
 
 
 def test_charts_work_without_a_key(stored: Connection) -> None:
